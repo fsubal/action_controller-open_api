@@ -187,6 +187,8 @@ end
 
 [`packages/content-mapper`](packages/content-mapper) lets TypeScript 7.1 import `.schema.yaml` and `.schema.jsonc` files as typed modules, and call them with a typed `fetch` client.
 
+`bin/rails action_controller_openapi:routes` writes the path and method of each schema file to `config/openapi_routes.json`, from which the client can [take them](packages/content-mapper/README.md#paths-and-methods-from-the-routes).
+
 ## Document Generation
 
 All `.schema.json` files are collected and combined with route information to produce a complete OpenAPI 3.0.3 document.

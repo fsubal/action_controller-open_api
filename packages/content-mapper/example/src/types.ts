@@ -22,6 +22,15 @@ fromOperation("/users/{id}", "GET", usersIndex);
 // @ts-expect-error Not a method.
 fromOperation("/users/{id}", "FETCH", usersShow);
 
+// With the routes file (config/openapi_routes.json), the operation alone will do.
+const routed = fromOperation(usersShow);
+equal<typeof routed, typeof show>(true);
+usersShow.route.path satisfies "/users/{id}";
+// @ts-expect-error The routes file lacks this one.
+fromOperation(usersIndex);
+// @ts-expect-error A route whose parameter the schema doesn't have, as after a rename.
+fromOperation({ ...usersShow, route: { path: "/users/{user_id}", method: "GET" } });
+
 export async function checks(error: unknown) {
   equal<Responses[200], Schemas["User"]>(true);
   equal<Schemas["User"]["manager"], Schemas["User"] | null>(true);

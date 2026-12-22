@@ -8,8 +8,13 @@ export type BodyKind = "json" | "multipart" | "urlencoded" | "raw";
  */
 export type ResponseKind = "json" | "blob" | "negotiated" | "none";
 
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type Route = { readonly path: string; readonly method: Method };
+
 /** The value a schema file's module exports by default. */
 export type OperationDescriptor = {
+  /** From the routes file, where it has the schema file. */
+  readonly route?: Route;
   readonly parameters: readonly ParameterDescriptor[];
   readonly body: { readonly contentType: string; readonly kind: BodyKind } | null;
   /** By status: `"200"`, `"4XX"` or `"default"`. */
@@ -21,8 +26,6 @@ export type OperationTypes = { path: object; query: object; header: object; body
 /** That value with its types, which exist only for TypeScript. */
 export type Operation<T extends OperationTypes = OperationTypes> = OperationDescriptor & { readonly "~types"?: T };
 
-export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-
 // ---- The path ----
 
 type PathNames<Path extends string> = Path extends `${string}{${infer Name}}${infer Rest}` ? Name | PathNames<Rest> : never;
@@ -33,6 +36,9 @@ export type CheckedPath<Path extends string, T extends OperationTypes> = [Exclud
     ? Path
     : `The path lacks {${Exclude<keyof T["path"], PathNames<Path>> & string}}, a path parameter of the schema`
   : `The schema has no path parameter "${Exclude<PathNames<Path>, keyof T["path"]>}"`;
+
+/** An operation whose route is known: `bin/rails action_controller_openapi:routes` writes it. */
+export type Routed<Path extends string, T extends OperationTypes> = Operation<T> & { readonly route: { readonly path: Path extends CheckedPath<Path, T> ? Path : CheckedPath<Path, T> } };
 
 // ---- The arguments ----
 

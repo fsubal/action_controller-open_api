@@ -24,6 +24,7 @@ lib/action_controller/open_api/
 ├── response_validator.rb   # Validates response body against schema
 ├── action_parameter.rb     # Derives Rails permit list from OpenAPI schema (used by openapi_params)
 ├── route_inspector.rb      # Maps controller#action → OpenAPI path + method
+├── route_exporter.rb       # Writes schema file → path + method for the TypeScript client
 ├── document_builder.rb     # Assembles full OpenAPI 3.0.3 document
 ├── errors.rb               # RequestValidationError, ResponseValidationError
 ├── test_helper.rb          # Framework-agnostic test assertion (Minitest + RSpec)
@@ -39,6 +40,7 @@ Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema vi
 `packages/content-mapper/` is an npm package: a TypeScript content mapper for schema files and a typed `fetch` client. Run `npm ci && npm ci --prefix example`, then `npm test`, in it.
 
 - `src/kit/` is copied from content-mapper-starter; don't edit it
+- `test/dummy/config/openapi_routes.json` is generated: run `rake dummy:rails[action_controller_openapi:routes]` after changing the dummy app's routes or schema files
 - It must read schema files as `SchemaFile` does. Both sides test against `spec/fixtures/schema_files/`; add a fixture when either changes
 
 ## Test conventions

@@ -10,10 +10,10 @@
   "exports": {
     "./client": "./dist/client/index.js",
     "./register": "./dist/kit/register.js",
-    "./vite": "./dist/kit/vite.js",
+    "./vite": "./dist/vite.js",
     "./esbuild": "./dist/kit/esbuild.js",
-    "./webpack": "./dist/kit/webpack.js",
-    "./turbopack": "./dist/kit/turbopack.js",
+    "./webpack": "./dist/webpack.js",
+    "./turbopack": "./dist/webpack.js",
     "./jest": "./dist/kit/jest.js",
     "./next": "./dist/kit/next.js"
   },
@@ -21,8 +21,9 @@
     "contentMapper": {
       "exec": [
         "node",
-        "dist/kit/server.js"
+        "dist/server.js"
       ],
+      "dynamicConfig": true,
       "compilerOptions": [],
       "extensions": [
         ".schema.yaml",

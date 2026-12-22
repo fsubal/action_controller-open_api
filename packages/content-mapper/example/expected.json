@@ -1,1 +1,1 @@
-{"parameters":[{"name":"id","in":"path"}],"body":null,"responses":{"200":"json","404":"json"}}
+{"route":{"path":"/users/{id}","method":"GET"},"parameters":[{"name":"id","in":"path"}],"body":null,"responses":{"200":"json","404":"json"}}

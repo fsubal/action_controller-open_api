@@ -1,0 +1,131 @@
+// The routes file: how a schema file finds its route, and how tsc learns that the routes changed.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { Result } from "../src/kit/define.ts";
+import mapper from "../src/mapper.ts";
+import { routeOf } from "../src/routes.ts";
+import vite from "../src/vite.ts";
+
+const show = "app/views/users/_show.schema.yaml";
+const routes = (path: string) => JSON.stringify({ [show]: { path, method: "GET" } });
+
+function project(t: TestContext, files: Record<string, string>) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "content-mapper-routes-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (name: string, text: string) => {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), text);
+  };
+  for (const [name, text] of Object.entries(files)) write(name, text);
+  return { root, write };
+}
+
+test("a route is found by the schema file's path from the nearest routes file", (t) => {
+  const { root, write } = project(t, { "config/openapi_routes.json": routes("/users/{id}") });
+  assert.deepEqual(routeOf(join(root, show)), { path: "/users/{id}", method: "GET" });
+  assert.equal(routeOf(join(root, "app/views/users/_index.schema.yaml")), undefined);
+  // An application inside another one's directory has its own.
+  write("apps/admin/config/openapi_routes.json", routes("/admin/users/{id}"));
+  assert.equal(routeOf(join(root, "apps/admin", show))?.path, "/admin/users/{id}");
+});
+
+test("the module has the route where there is one, and is the same as before where there is not", (t) => {
+  const { root, write } = project(t, {});
+  const code = () => (mapper.transform("responses: {}", join(root, show)) as Result).code;
+  assert.doesNotMatch(code(), /route/);
+  write("config/openapi_routes.json", routes("/users/{id}"));
+  assert.match(code(), /^const operation = \{"route":\{"path":"\/users\/\{id\}","method":"GET"\},/m);
+});
+
+test("a routes file that cannot be read is a problem, not a missing route", (t) => {
+  const { root, write } = project(t, {});
+  for (const text of ["<<<<<<< HEAD", "[]", JSON.stringify({ [show]: { path: "/", method: "get" } })]) {
+    write("config/openapi_routes.json", text);
+    const { diagnostics } = mapper.transform("responses: {}", join(root, show)) as Result;
+    assert.match(diagnostics![0]!.message, /openapi_routes\.json is not a routes file/);
+  }
+});
+
+const modules = fileURLToPath(new URL("../example/node_modules", import.meta.url));
+
+/** What a build prints without a routes file, once there is one, and once the route has changed. */
+function acrossRoutes(files: Record<string, string>, t: TestContext, run: (root: string) => string) {
+  const { root, write } = project(t, { [show]: "responses: {}\n", "package.json": '{ "type": "module" }', "config/routes.rb": "", ...files });
+  // Its own directory, for the caches the tools keep in node_modules.
+  mkdirSync(join(root, "node_modules"));
+  for (const name of ["action-controller-open-api", "vitest", "vite", "webpack"]) symlinkSync(realpathSync(join(modules, name)), join(root, "node_modules", name));
+  const seen = [run(root)];
+  for (const path of ["/a", "/b"]) {
+    write("config/openapi_routes.json", routes(path));
+    seen.push(run(root));
+  }
+  return seen;
+}
+
+const node = (root: string, ...args: string[]) => {
+  const { stdout, stderr } = spawnSync("node", args, { cwd: root, encoding: "utf8" });
+  return /ROUTE=(\S+)/.exec(stdout)?.[1] ?? `${stdout}${stderr}`;
+};
+
+test("Vitest's module cache follows the routes", (t) => {
+  const seen = acrossRoutes({
+    "a.test.ts": `import { writeSync } from "node:fs";\nimport { test } from "vitest";\nimport show from "./${show}";\n// Past Vitest, which may hold back what a passing test logs.\ntest("a", () => void writeSync(1, "ROUTE=" + show.route?.path + "\\n"));\n`,
+    "vite.config.js": `import contentMapper from "action-controller-open-api/vite";\nexport default { plugins: [contentMapper()], test: { pool: "forks" } };\n`,
+  }, t, (root) => node(root, "node_modules/vitest/vitest.mjs", "run"));
+  assert.deepEqual(seen, ["undefined", "/a", "/b"]);
+});
+
+test("webpack's cache on disk follows the routes", (t) => {
+  const seen = acrossRoutes({
+    "main.js": `import show from "./${show}";\nconsole.log("ROUTE=" + show.route?.path);\n`,
+    "build.js": `import webpack from "webpack";
+const compiler = webpack({ mode: "development", target: "node", entry: "./main.js", output: { path: import.meta.dirname + "/dist", filename: "main.cjs" }, cache: { type: "filesystem", cacheDirectory: import.meta.dirname + "/cache" }, module: { rules: [{ test: /\\.schema\\.yaml$/, use: "action-controller-open-api/webpack" }] } });
+compiler.run((error, stats) => (error || stats.hasErrors() ? console.log(error ?? stats.toString()) : compiler.close(() => import("./dist/main.cjs"))));\n`,
+  }, t, (root) => node(root, "build.js"));
+  assert.deepEqual(seen, ["undefined", "/a", "/b"]);
+});
+
+test("Vite is told to watch the routes", async (t) => {
+  const { root } = project(t, { [show]: "responses: {}", "config/openapi_routes.json": routes("/users") });
+  const watched: string[] = [];
+  await vite().load.call({ addWatchFile: (path) => void watched.push(path) }, join(root, show));
+  assert.deepEqual(watched, [join(root, "config/openapi_routes.json")]);
+});
+
+test("tsc --watch reads the routes again when they appear or change", { timeout: 60_000 }, async (t) => {
+  const { root, write } = project(t, {
+    "config/routes.rb": "",
+    [show]: "parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]\nresponses: { '200': {} }\n",
+    "package.json": '{ "type": "module" }',
+    "main.ts": `import { createClient } from "action-controller-open-api/client";\nimport show from "./${show}";\ncreateClient().fromOperation(show);\n`,
+    "tsconfig.json": JSON.stringify({ compilerOptions: { module: "esnext", moduleResolution: "bundler", target: "es2023", strict: true, noEmit: true, types: [] }, contentMappers: [{ package: "action-controller-open-api" }], files: ["main.ts"] }),
+  });
+  symlinkSync(modules, join(root, "node_modules"));
+
+  const tsc = spawn("node", ["node_modules/typescript/bin/tsc", "--watch", "--runExternalCode"], { cwd: root });
+  t.after(() => tsc.kill());
+  let output = "";
+  let wake = () => {};
+  for (const stream of [tsc.stdout, tsc.stderr]) stream.on("data", (chunk: Buffer) => ((output += chunk), wake()));
+  /** Waits for a check whose output matches, then forgets the output so far. */
+  const reports = async (expected: RegExp) => {
+    const late = setTimeout(() => (tsc.kill(), wake()), 15_000);
+    while (!expected.test(output)) {
+      assert.ok(!tsc.killed, `tsc never reported ${expected}:\n${output}`);
+      await new Promise<void>((resolve) => (wake = resolve));
+    }
+    clearTimeout(late);
+    output = "";
+  };
+
+  await reports(/Property 'route' is missing[\s\S]*Found 1 error/);
+  write("config/openapi_routes.json", routes("/users/{id}"));
+  await reports(/Found 0 errors/);
+  write("config/openapi_routes.json", routes("/users/{user_id}"));
+  await reports(/no path parameter[\s\S]*Found 1 error/);
+});
