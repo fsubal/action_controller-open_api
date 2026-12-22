@@ -25,7 +25,34 @@ if (res.ok) res.data.name; // the 200 response
 else if (res.status === 404) res.data.message; // the 404 response
 ```
 
-A schema file doesn't know its path or method, so you write them. A `{name}` that isn't a path parameter of the schema, or a parameter the path lacks, is a type error. The method, and the rest of the path, are not checked against your routes.
+A schema file doesn't know its path or method, so you write them, or [take them from your routes](#paths-and-methods-from-the-routes). A `{name}` that isn't a path parameter of the schema, or a parameter the path lacks, is a type error. A method and path you write are not checked against your routes.
+
+## Paths and methods from the routes
+
+This part is a prototype. The gem can write the path and method of every schema file to `config/openapi_routes.json`:
+
+```sh
+bin/rails action_controller_openapi:routes
+```
+
+The operation is then enough:
+
+```ts
+export const getUserById = fromOperation(usersShow); // GET /users/{id}
+```
+
+Commit the file, and run the task again when you change a route or add, rename or remove a schema file. To have CI notice when that was forgotten:
+
+```sh
+bin/rails action_controller_openapi:routes && git diff --exit-code config/openapi_routes.json
+```
+
+- An operation the file lacks is a type error (`Property 'route' is missing`), as is a route whose `{names}` aren't the schema's path parameters. The three-argument form still works, and ignores the file.
+- An action with several routes gets the first one, as in the gem's OpenAPI document. For another, write the path and method.
+- The task skips, with a warning, an action with no route, and a route with an optional or glob segment, or with more than one method.
+- The file is looked for in each directory above the schema file, nearest first. `usersShow.route` has what was found.
+- An editor and `tsc --watch` follow the file when it is in, or above, the directory of the tsconfig, as do Vite, Vitest and webpack wherever it is. Restart the others when they are watching.
+- `tsc --watch` ignores a `config` directory near the filesystem's root, such as `/app/config` in a container, unless the tsconfig's `include` covers it. Restart it there.
 
 ## Results and errors
 
@@ -116,4 +143,4 @@ npm ci && npm ci --prefix example
 npm test
 ```
 
-`src/kit/`, and the tests of it, come from [content-mapper-starter](https://github.com/colinhacks/content-mapper-starter) at `afda846`, under its [MIT license](./LICENSE). The kit is unchanged, so a newer one can be copied over it. `spec/fixtures/schema_files` in the repository's root is read by the gem's specs and by this package's tests, which keeps the two readings the same.
+`src/kit/`, and the tests of it, come from [content-mapper-starter](https://github.com/colinhacks/content-mapper-starter) at `afda846`, under its [MIT license](./LICENSE). The kit is unchanged, so a newer one can be copied over it; `src/server.ts` repeats its `server.ts` with an `openProject` of its own, and needs the same changes. `src/vite.ts` and `src/webpack.ts` wrap the kit's, to name the routes file as a dependency. `spec/fixtures/schema_files` in the repository's root is read by the gem's specs and by this package's tests, which keeps the two readings the same.

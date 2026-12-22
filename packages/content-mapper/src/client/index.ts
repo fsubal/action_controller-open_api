@@ -1,7 +1,7 @@
 // A typed `fetch` for the operations that schema files describe.
 import { ApiError, UnexpectedStatusError, type ErrorOf } from "./errors.ts";
 import { formData, searchParams } from "./params.ts";
-import type { CallArgs, CheckedPath, Method, Operation, OperationTypes, Reply, RequestOptions, ResponseKind, Result } from "./types.ts";
+import type { CallArgs, CheckedPath, Method, Operation, OperationTypes, Reply, RequestOptions, ResponseKind, Result, Routed } from "./types.ts";
 
 export { ApiError, UnexpectedStatusError };
 export type { CallArgs, ErrorOf, Method, Operation, OperationTypes, Reply, RequestOptions, Result };
@@ -55,12 +55,18 @@ export function createClient(client: ClientOptions = {}) {
     return Object.assign(call, { isError }) as unknown as Endpoint<T>;
   }
 
-  return {
-    /** The endpoint at `path`, whose `{names}` must be the operation's path parameters. */
-    fromOperation<const Path extends string, T extends OperationTypes>(path: Path extends CheckedPath<Path, T> ? Path : CheckedPath<Path, T>, method: Method, operation: Operation<T>): Endpoint<T> {
-      return endpoint(path, method, operation);
-    },
-  };
+  /** The endpoint of an operation, at its own route. The route's `{names}` must be the operation's path parameters. */
+  function fromOperation<const Path extends string, T extends OperationTypes>(operation: Routed<Path, T>): Endpoint<T>;
+  /** The endpoint at `path`, whose `{names}` must be the operation's path parameters. */
+  function fromOperation<const Path extends string, T extends OperationTypes>(path: Path extends CheckedPath<Path, T> ? Path : CheckedPath<Path, T>, method: Method, operation: Operation<T>): Endpoint<T>;
+  function fromOperation(...args: [operation: Operation] | [path: string, method: Method, operation: Operation]): Endpoint<OperationTypes> {
+    if (args.length === 3) return endpoint(...args);
+    const [operation] = args;
+    if (!operation.route) throw new TypeError("The operation has no route. Write the routes with `bin/rails action_controller_openapi:routes`, or pass the path and method.");
+    return endpoint(operation.route.path, operation.route.method, operation);
+  }
+
+  return { fromOperation };
 }
 
 /** The data of a 2xx response. For any other it throws an `ApiError`. */

@@ -93,3 +93,14 @@ test("unwrap gives the data or throws, and isError knows its own endpoint's erro
   assert.equal(setup(ok).show.isError(error), false);
   assert.equal(show.isError(new Error("other")), false);
 });
+
+test("an operation with a route needs no path or method, and one without is refused", async () => {
+  const requests: Request[] = [];
+  const { fromOperation } = createClient({ baseUrl: "https://api.test", fetch: async (url, init) => (requests.push(new Request(url as string, init)), ok()) });
+  const routed = { ...operation, route: { path: "/users/{id}", method: "PATCH" } } as const;
+  await fromOperation(routed)({ path: { id: 2 } });
+  await fromOperation("/v2/users/{id}", "PUT", routed)({ path: { id: 2 } });
+  assert.deepEqual(requests.map(({ method, url }) => `${method} ${url}`), ["PATCH https://api.test/users/2", "PUT https://api.test/v2/users/2"]);
+  // @ts-expect-error It has no route.
+  assert.throws(() => fromOperation(operation), /action_controller_openapi:routes/);
+});

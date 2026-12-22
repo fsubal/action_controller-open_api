@@ -2,12 +2,12 @@
 // needs to build the request and read the response, so no schema ends up in a bundle. The module
 // imports nothing: an import would resolve from the views' directory, where the package may not be
 // installed.
-import type { BodyKind, OperationDescriptor, ParameterDescriptor, ResponseKind } from "./client/types.ts";
+import type { BodyKind, OperationDescriptor, ParameterDescriptor, ResponseKind, Route } from "./client/types.ts";
 import type { Diagnostic, Result } from "./kit/define.ts";
 import type { Path, SchemaFile } from "./parse.ts";
 import { Converter, isObject, propertyName, union, type Json } from "./schema-to-ts.ts";
 
-export function emit(file: SchemaFile): Result {
+export function emit(file: SchemaFile, route?: Route): Result {
   const diagnostics: Diagnostic[] = [];
   const report = (path: Path, message: string) => void diagnostics.push({ message, ...file.locate(path) });
   const operation = file.value;
@@ -69,7 +69,7 @@ export function emit(file: SchemaFile): Result {
     responseTypes.push(`${/^\d+$/.test(status) ? status : JSON.stringify(status)}: ${type}`);
   }
 
-  const descriptor: OperationDescriptor = { parameters, body, responses };
+  const descriptor: OperationDescriptor = { ...(route && { route }), parameters, body, responses };
   const code = [
     `export type Schemas = ${block([...converter.definitions].map(([name, type]) => `${propertyName(name)}: ${type}`))};`,
     `export type PathParams = ${block(members.path)};`,

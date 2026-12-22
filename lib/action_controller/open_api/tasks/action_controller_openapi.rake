@@ -74,6 +74,19 @@ namespace :action_controller_openapi do
     $stdout.puts JSON.pretty_generate(operation)
   end
 
+  desc "Write the path and method of every schema file to config/openapi_routes.json, for the TypeScript content mapper"
+  task routes: :environment do
+    exporter = ActionController::OpenApi::RouteExporter.new(
+      root: Rails.root,
+      view_paths: ActionController::Base.view_paths.map(&:to_path)
+    )
+    exporter.skipped.each { |file, reason| warn "[action_controller-open_api] Skipped #{file}: #{reason}" }
+
+    path = Rails.root.join(ActionController::OpenApi::RouteExporter::FILE)
+    File.write(path, exporter.to_json)
+    puts "Written: #{path}"
+  end
+
   desc "Precompile OpenAPI document and Redoc HTML to public/openapi/"
   task precompile: :environment do
     require "fileutils"
