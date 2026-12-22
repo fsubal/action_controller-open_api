@@ -1,4 +1,5 @@
 require "spec_helper"
+require "tmpdir"
 
 RSpec.describe ActionController::OpenApi::ResponseValidator do
   let(:validator) { described_class.new }
@@ -204,6 +205,23 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
       expect { described_class.new(schema).validate!(response) }.to raise_error(
         ActionController::OpenApi::ResponseValidationError
       )
+    end
+
+    it "validates against a YAML schema whose status is unquoted" do
+      schema = Dir.mktmpdir do |dir|
+        path = Pathname(dir).join("_show.schema.yaml")
+        path.write(<<~YAML)
+          responses:
+            200:
+              content:
+                application/json:
+                  schema: { type: object, required: [id] }
+        YAML
+        ActionController::OpenApi::SchemaFile.parse(path)
+      end
+
+      expect { described_class.new(schema).validate!(mock_response(status: 200, body: "{}")) }
+        .to raise_error(ActionController::OpenApi::ResponseValidationError)
     end
 
     it "does not break schemas without $defs" do
