@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Result } from "../src/kit/define.ts";
 import mapper from "../src/mapper.ts";
 import { routeOf } from "../src/routes.ts";
@@ -14,9 +14,13 @@ import vite from "../src/vite.ts";
 const show = "app/views/users/_show.schema.yaml";
 const routes = (path: string) => JSON.stringify({ [show]: { path, method: "GET" } });
 
+type ViteServer = { transformRequest(url: string): Promise<{ code: string } | null>; close(): Promise<void> };
+
 function project(t: TestContext, files: Record<string, string>) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "content-mapper-routes-")));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "content-mapper-routes-")));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  // tsc watches no `config` as near the filesystem's root as /tmp/x/config.
+  const root = join(directory, "srv/app");
   const write = (name: string, text: string) => {
     mkdirSync(dirname(join(root, name)), { recursive: true });
     writeFileSync(join(root, name), text);
@@ -90,11 +94,33 @@ compiler.run((error, stats) => (error || stats.hasErrors() ? console.log(error ?
   assert.deepEqual(seen, ["undefined", "/a", "/b"]);
 });
 
-test("Vite is told to watch the routes", async (t) => {
-  const { root } = project(t, { [show]: "responses: {}", "config/openapi_routes.json": routes("/users") });
-  const watched: string[] = [];
-  await vite().load.call({ addWatchFile: (path) => void watched.push(path) }, join(root, show));
-  assert.deepEqual(watched, [join(root, "config/openapi_routes.json")]);
+test("Vite's dev server follows the routes, from outside its root", { timeout: 30_000 }, async (t) => {
+  const { root, write } = project(t, { [`apps/admin/${show}`]: "responses: {}\n", "config/routes.rb": "", "apps/admin/config/routes.rb": "", "apps/admin/app/frontend/main.js": "" });
+  const { createServer } = (await import(pathToFileURL(join(modules, "vite/dist/node/index.js")).href)) as { createServer(config: object): Promise<ViteServer> };
+  const server = await createServer({ configFile: false, root: join(root, "apps/admin/app/frontend"), logLevel: "silent", server: { middlewareMode: true, ws: false }, plugins: [vite()] });
+  t.after(() => server.close());
+  /** Asks for the module until it has the route, as a browser would after the update. */
+  const becomes = async (route: string | undefined) => {
+    for (let tries = 0; ; tries++) {
+      const { code } = (await server.transformRequest(`/@fs${join(root, "apps/admin", show)}`))!;
+      const found = /"route":\{"path":"([^"]+)"/.exec(code)?.[1];
+      if (found === route) return;
+      assert.ok(tries < 100, `still ${found}, not ${route}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  await becomes(undefined);
+  // The watcher takes a moment to begin, and reports nothing written before that.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  write("config/openapi_routes.json", routes("/outer").replace("app/", "apps/admin/app/"));
+  await becomes("/outer");
+  // A nearer file takes over from the one in use, and gives way again.
+  write("apps/admin/config/openapi_routes.json", routes("/admin"));
+  await becomes("/admin");
+  write("apps/admin/config/openapi_routes.json", routes("/changed"));
+  await becomes("/changed");
+  rmSync(join(root, "apps/admin/config/openapi_routes.json"));
+  await becomes("/outer");
 });
 
 test("tsc --watch reads the routes again when they appear or change", { timeout: 60_000 }, async (t) => {

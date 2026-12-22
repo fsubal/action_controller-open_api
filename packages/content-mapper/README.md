@@ -52,6 +52,7 @@ bin/rails action_controller_openapi:routes && git diff --exit-code config/openap
 - The task skips, with a warning, an action with no route, and a route with an optional or glob segment, or with more than one method.
 - The file is looked for in each directory above the schema file, nearest first. `usersShow.route` has what was found.
 - An editor and `tsc --watch` follow the file when it is in, or above, the directory of the tsconfig, as do Vite, Vitest and webpack wherever it is. Restart the others when they are watching.
+- `tsc --watch` ignores a `config` directory near the filesystem's root, such as `/app/config` in a container, unless the tsconfig's `include` covers it. Restart it there.
 
 ## Results and errors
 
