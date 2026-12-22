@@ -38,5 +38,13 @@ RSpec.describe ActionController::OpenApi::SchemaFile do
       expect(schema["responses"].keys).to eq %w[200 404]
       expect(schema["parameters"]).to eq [{ "schema" => { "enum" => [1, 2], "x-labels" => { "1" => "one" } } }]
     end
+
+    # packages/content-mapper reads the same files, and must read them alike.
+    Pathname(__dir__).join("../../fixtures/schema_files").glob("*.schema.*").each do |path|
+      it "reads #{path.basename} as its expected JSON" do
+        expected = path.sub(/\.schema\.\w+\z/, ".expected.json")
+        expect(described_class.parse(path)).to eq JSON.parse(expected.read)
+      end
+    end
   end
 end

@@ -1,0 +1,12 @@
+{
+  "parameters": [
+    { "name": "sort", "in": "query", "schema": { "enum": [true, false, true, false, "y", "n", "yes"] } },
+    { "name": "size", "in": "query", "schema": { "enum": [8, 16, 1000, 1.5, null] } }
+  ],
+  "responses": {
+    "200": { "description": "ok" },
+    "404": { "description": "quoted" },
+    "5XX": { "description": "class" },
+    "default": { "description": "rest" }
+  }
+}

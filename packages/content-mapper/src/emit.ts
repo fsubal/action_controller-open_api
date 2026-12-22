@@ -1,0 +1,99 @@
+// An operation as an ES module. Its types are the whole schema; its value is only what a client
+// needs to build the request and read the response, so no schema ends up in a bundle. The module
+// imports nothing: an import would resolve from the views' directory, where the package may not be
+// installed.
+import type { BodyKind, OperationDescriptor, ParameterDescriptor, ResponseKind } from "./client/types.ts";
+import type { Diagnostic, Result } from "./kit/define.ts";
+import type { Path, SchemaFile } from "./parse.ts";
+import { Converter, isObject, propertyName, type Json } from "./schema-to-ts.ts";
+
+export function emit(file: SchemaFile): Result {
+  const diagnostics: Diagnostic[] = [];
+  const report = (path: Path, message: string) => void diagnostics.push({ message, ...file.locate(path) });
+  const operation = file.value;
+  if (!isObject(operation)) {
+    report([], "Expected an OpenAPI operation object.");
+    return { code: "export {};\n", diagnostics };
+  }
+
+  /** An object of the operation. The gem resolves `$ref` in schemas alone, so one here is an error. */
+  const object = (value: unknown, path: Path): Json => {
+    if (!isObject(value)) return {};
+    if (typeof value.$ref === "string") report([...path, "$ref"], "action_controller-open_api resolves $ref only inside a schema.");
+    return value;
+  };
+
+  const converter = new Converter(operation.$defs, report);
+  const parameters: ParameterDescriptor[] = [];
+  const members = { path: [] as string[], query: [] as string[], header: [] as string[] };
+  (Array.isArray(operation.parameters) ? operation.parameters : []).forEach((value, index) => {
+    const at = ["parameters", index];
+    const { name, in: location, required, schema } = object(value, at);
+    // The browser sends cookies itself.
+    if (typeof name !== "string" || (location !== "path" && location !== "query" && location !== "header")) return;
+    parameters.push({ name, in: location });
+    members[location].push(`${propertyName(name)}${required === true || location === "path" ? "" : "?"}: ${converter.type(schema, [...at, "schema"])}`);
+  });
+
+  let bodyType: string | undefined;
+  let body: OperationDescriptor["body"] = null;
+  const requestBody = object(operation.requestBody, ["requestBody"]);
+  if (isObject(requestBody.content)) {
+    const content = requestBody.content;
+    // The gem's own order: JSON, then a multipart form.
+    const contentType = ["application/json", "multipart/form-data", "application/x-www-form-urlencoded"].find((type) => type in content) ?? Object.keys(content)[0];
+    if (contentType !== undefined) {
+      const kind = bodyKind(contentType);
+      const at = ["requestBody", "content", contentType];
+      bodyType = kind === "raw" ? "string | Blob" : converter.type(object(content[contentType], at).schema, [...at, "schema"], kind === "multipart");
+      body = { contentType, kind };
+    }
+  }
+
+  const responses: Record<string, ResponseKind> = {};
+  const responseTypes: string[] = [];
+  for (const [status, value] of Object.entries(isObject(operation.responses) ? operation.responses : { default: {} })) {
+    if (!/^([1-5](\d\d|XX)|default)$/.test(status)) continue;
+    const at = ["responses", status];
+    const content = object(value, at).content;
+    const contentType = isObject(content) ? ["application/json", ...Object.keys(content)].find((type) => type in content && isJson(type)) : undefined;
+    let type = "undefined";
+    let kind: ResponseKind = "none";
+    if (isObject(content) && contentType !== undefined) {
+      const media = [...at, "content", contentType];
+      type = converter.type(object(content[contentType], media).schema, [...media, "schema"]);
+      kind = "json";
+    } else if (isObject(content) && Object.keys(content).length) {
+      type = "Blob";
+      kind = "blob";
+    }
+    responses[status] = kind;
+    responseTypes.push(`${/^\d+$/.test(status) ? status : JSON.stringify(status)}: ${type}`);
+  }
+
+  const descriptor: OperationDescriptor = { parameters, body, responses };
+  const code = [
+    `export type Schemas = ${block([...converter.definitions].map(([name, type]) => `${propertyName(name)}: ${type}`))};`,
+    `export type PathParams = ${block(members.path)};`,
+    `export type Query = ${block(members.query)};`,
+    `export type HeaderParams = ${block(members.header)};`,
+    `export type Body = ${bodyType ?? "undefined"};`,
+    `export type Responses = ${block(responseTypes)};`,
+    `type Types = { path: PathParams; query: Query; header: HeaderParams; ${bodyType === undefined ? "" : `body${requestBody.required === true ? "" : "?"}: Body; `}responses: Responses };`,
+    `const operation = ${JSON.stringify(descriptor)} as const;`,
+    `export default operation as typeof operation & { readonly "~types"?: Types };`,
+    "",
+  ].join("\n");
+  return { code, diagnostics };
+}
+
+const block = (members: string[]): string => (members.length ? `{\n${members.map((member) => `  ${member};\n`).join("")}}` : "{}");
+
+const isJson = (contentType: string): boolean => /^application\/(?:[^;]+\+)?json\b/.test(contentType);
+
+function bodyKind(contentType: string): BodyKind {
+  if (isJson(contentType)) return "json";
+  if (contentType === "multipart/form-data") return "multipart";
+  if (contentType === "application/x-www-form-urlencoded") return "urlencoded";
+  return "raw";
+}

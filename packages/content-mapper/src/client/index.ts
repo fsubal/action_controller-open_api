@@ -1,0 +1,89 @@
+// A typed `fetch` for the operations that schema files describe.
+import { ApiError, UnexpectedStatusError, type ErrorOf } from "./errors.ts";
+import { formData, searchParams } from "./params.ts";
+import type { CallArgs, CheckedPath, Method, Operation, OperationTypes, Reply, RequestOptions, ResponseKind, Result } from "./types.ts";
+
+export { ApiError, UnexpectedStatusError };
+export type { CallArgs, ErrorOf, Method, Operation, OperationTypes, Reply, RequestOptions, Result };
+
+export type ClientOptions = {
+  /** Put before every path, such as `https://api.example.com`. */
+  baseUrl?: string;
+  /** Sent with every request. A function runs for each one, as a CSRF token needs. */
+  headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
+  fetch?: typeof fetch;
+};
+
+export type Endpoint<T extends OperationTypes> = {
+  /** Resolves with any response the schema declares, 2xx or not, and rejects on any other. */
+  (...args: CallArgs<T>): Promise<Result<T>>;
+  /** Whether `error` is what `unwrap` threw for a response of this endpoint. */
+  isError(error: unknown): error is ErrorOf<Result<T>>;
+};
+
+type AnyArgs = { path?: Record<string, unknown>; query?: object; header?: Record<string, unknown>; body?: unknown };
+
+export function createClient(client: ClientOptions = {}) {
+  function endpoint<T extends OperationTypes>(path: string, method: Method, operation: Operation<T>): Endpoint<T> {
+    const answered = new WeakSet<Response>();
+
+    const call = async (args: AnyArgs = {}, options: RequestOptions = {}) => {
+      const headers = new Headers(typeof client.headers === "function" ? await client.headers() : client.headers);
+      // Without it Rails would take `*/*` and choose the format itself.
+      if (!headers.has("Accept") && Object.values(operation.responses).includes("json")) headers.set("Accept", "application/json");
+      for (const { name, in: location } of operation.parameters) {
+        const value = args.header?.[name];
+        if (location === "header" && value !== undefined && value !== null) headers.set(name, String(value));
+      }
+      const body = args.body === undefined ? undefined : encode(operation, args.body, headers);
+      new Headers(options.headers).forEach((value, name) => headers.set(name, value));
+
+      const query = searchParams(args.query ?? {}).toString();
+      const url = `${client.baseUrl ?? ""}${expand(path, args.path ?? {})}${query && `?${query}`}`;
+      const response = await (client.fetch ?? fetch)(url, { ...options, method, headers, ...(body !== undefined && { body }) });
+      const kind = kindOf(operation, response.status);
+      if (kind === undefined) throw new UnexpectedStatusError(response);
+      answered.add(response);
+      const data = kind === "json" ? await response.json() : kind === "blob" ? await response.blob() : undefined;
+      return { ok: response.ok, status: response.status, data, response };
+    };
+
+    const isError = (error: unknown) => error instanceof ApiError && answered.has(error.response);
+    return Object.assign(call, { isError }) as unknown as Endpoint<T>;
+  }
+
+  return {
+    /** The endpoint at `path`, whose `{names}` must be the operation's path parameters. */
+    fromOperation<const Path extends string, T extends OperationTypes>(path: Path extends CheckedPath<Path, T> ? Path : CheckedPath<Path, T>, method: Method, operation: Operation<T>): Endpoint<T> {
+      return endpoint(path, method, operation);
+    },
+  };
+}
+
+/** The data of a 2xx response. For any other it throws an `ApiError`. */
+export async function unwrap<R extends Reply<boolean, number, unknown>>(result: R | PromiseLike<R>): Promise<Extract<R, { ok: true }>["data"]> {
+  const reply = await result;
+  if (!reply.ok) throw new ApiError(reply as Reply<false, number, unknown>);
+  return reply.data as Extract<R, { ok: true }>["data"];
+}
+
+function expand(path: string, params: Record<string, unknown>): string {
+  return path.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    const value = params[name];
+    if (value === undefined || value === null || value === "") throw new TypeError(`Missing path parameter "${name}" of ${path}`);
+    return encodeURIComponent(String(value));
+  });
+}
+
+function encode({ body }: Operation, value: unknown, headers: Headers): BodyInit {
+  // `fetch` writes a form's content type itself, with a multipart body's boundary.
+  if (body?.kind === "multipart") return formData(value as object);
+  if (body?.kind === "urlencoded") return searchParams(value as object);
+  headers.set("Content-Type", body?.contentType ?? "application/json");
+  return body?.kind === "raw" ? (value as string | Blob) : JSON.stringify(value);
+}
+
+/** In the gem's order: the status, its class, then `default`. */
+function kindOf({ responses }: Operation, status: number): ResponseKind | undefined {
+  return responses[status] ?? responses[`${String(status)[0]}XX`] ?? responses.default;
+}

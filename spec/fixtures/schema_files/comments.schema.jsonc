@@ -1,0 +1,5 @@
+{
+  // A comment
+  "summary": "a // b /* c */ ,]", /* another */
+  "responses": { "200": { "description": "ok", }, },
+}

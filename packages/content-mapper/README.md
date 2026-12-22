@@ -1,0 +1,117 @@
+# action-controller-open-api
+
+Import the operation schemas of [action_controller-open_api](../../README.md) from TypeScript, typed, with no code generation. The package is a [content mapper](https://github.com/microsoft/TypeScript/blob/main/docs/content_mappers/impl_content_mappers.md) for TypeScript 7.1 and a small typed `fetch` client.
+
+It is not published to npm yet, and its name may change.
+
+```ts
+// app/frontend/api.ts
+import { createClient } from "action-controller-open-api/client";
+
+export const { fromOperation } = createClient({
+  // baseUrl, fetch: optional
+  headers: () => ({ "X-CSRF-Token": document.querySelector<HTMLMetaElement>("meta[name=csrf-token]")?.content ?? "" }),
+});
+```
+
+```ts
+import usersShow, { type Responses } from "../views/users/_show.schema.yaml";
+import { fromOperation } from "./api";
+
+export const getUserById = fromOperation("/users/{id}", "GET", usersShow);
+
+const res = await getUserById({ path: { id: 2 } });
+if (res.ok) res.data.name; // the 200 response
+else if (res.status === 404) res.data.message; // the 404 response
+```
+
+A schema file doesn't know its path or method, so you write them. A `{name}` that isn't a path parameter of the schema, or a parameter the path lacks, is a type error. The method, and the rest of the path, are not checked against your routes.
+
+## Results and errors
+
+A call resolves with any response the schema declares, as a union told apart by `status` or `ok`. Each member has `ok`, `status`, `data` and `response`. `4XX` and `default` stand for the statuses with no key of their own.
+
+It rejects when `fetch` does, and with an `UnexpectedStatusError` for a status the schema doesn't declare.
+
+Where a thrown error suits better, as with React Query, use `unwrap`. An endpoint's `isError` then gives the caught `unknown` its types:
+
+```ts
+import { unwrap } from "action-controller-open-api/client";
+
+try {
+  const user = await unwrap(getUserById({ path: { id: 2 } }));
+} catch (error) {
+  if (getUserById.isError(error) && error.status === 404) error.data.message;
+}
+```
+
+The client doesn't validate responses at run time. The gem does that, where you enable it.
+
+## Setup
+
+```jsonc
+// tsconfig.json
+{
+  "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "strict": true },
+  "contentMappers": [{ "package": "action-controller-open-api" }],
+  "include": ["app/frontend"]
+}
+```
+
+```sh
+tsc --noEmit --runExternalCode   # content mappers require the flag
+```
+
+In VS Code, install the TypeScript 7 extension (`TypeScriptTeam.native-preview`), trust the workspace, and set:
+
+```jsonc
+// .vscode/settings.json
+{
+  "js/ts.experimental.useTsgo": true,
+  "js/ts.tsdk.path": "./node_modules/typescript"
+}
+```
+
+```ts
+// vite.config.ts, for Vite and Vitest
+import contentMapper from "action-controller-open-api/vite";
+
+export default { plugins: [contentMapper()] };
+```
+
+There is an entry for each other host too: `/esbuild` (also for `Bun.build`), `/webpack`, `/turbopack`, `/next`, `/jest`, and `/register` for `node --import` and `bun --preload`. [content-mapper-starter](https://github.com/colinhacks/content-mapper-starter#setup-for-the-people-who-use-your-mapper) shows how each is set up.
+
+## Which files
+
+`.schema.yaml`, `.schema.yml` and `.schema.jsonc`. TypeScript lets no mapper claim a file that ends in `.json`, so rename a `.schema.json` to `.schema.jsonc`; the gem reads both.
+
+## What a module exports
+
+- Types: `PathParams`, `Query`, `HeaderParams`, `Body`, `Responses` (by status) and `Schemas` (the file's `$defs`)
+- By default: the names of the parameters, the body's content type and how to read each response. The schema itself stays out of your bundle.
+
+Schemas are read as the gem reads them:
+
+- `$ref` resolves `#/$defs/<name>` inside a schema. Any other is an error in the file.
+- YAML is 1.1, so an unquoted `yes` or `off` is a boolean. Aliases and unquoted dates, which the gem refuses, are errors.
+- The body is `application/json`, or else `multipart/form-data`, where a `format: binary` string is a `Blob`.
+- JSON responses are parsed, other content is a `Blob`, and a response with no `content` has `undefined` data and an unread `response`.
+- A keyword with no counterpart in types is ignored.
+
+Queries and forms are written the way Rails reads them: `ids[]=1&ids[]=2`, `filter[name]=a`.
+
+## Limits
+
+- With `module: nodenext`, the `package.json` nearest the views needs `"type": "module"`. Without it TypeScript takes the schema files for CommonJS, and the default import is the whole module. `moduleResolution: bundler` has no such need.
+- Go to definition doesn't reach into a schema file.
+- `readOnly` and `writeOnly` don't change the types.
+- The gem doesn't convert the items of an array query parameter, so it rejects `items: { type: integer }` there.
+
+## Development
+
+```sh
+npm ci && npm ci --prefix example
+npm test
+```
+
+`src/kit/`, and the tests of it, come from [content-mapper-starter](https://github.com/colinhacks/content-mapper-starter) at `afda846`, under its [MIT license](./LICENSE). The kit is unchanged, so a newer one can be copied over it. `spec/fixtures/schema_files` in the repository's root is read by the gem's specs and by this package's tests, which keeps the two readings the same.

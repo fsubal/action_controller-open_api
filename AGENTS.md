@@ -34,6 +34,13 @@ lib/action_controller/open_api/
 
 Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema via `SchemaResolver` → `SchemaFinder`, then runs `RequestValidator#validate!` before yielding and `ResponseValidator#validate!` after.
 
+## TypeScript package
+
+`packages/content-mapper/` is an npm package: a TypeScript content mapper for schema files and a typed `fetch` client. Run `npm ci && npm ci --prefix example`, then `npm test`, in it.
+
+- `src/kit/` is copied from content-mapper-starter; don't edit it
+- It must read schema files as `SchemaFile` does. Both sides test against `spec/fixtures/schema_files/`; add a fixture when either changes
+
 ## Test conventions
 
 - RSpec with `expect` syntax only (monkey patching disabled)
