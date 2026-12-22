@@ -1,0 +1,23 @@
+{
+  // A comment and trailing commas, which .schema.json can't have.
+  "summary": "Create a user",
+  "requestBody": {
+    "required": true,
+    "content": {
+      "multipart/form-data": {
+        "schema": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string" },
+            "avatar": { "type": "string", "format": "binary" },
+          },
+        },
+      },
+    },
+  },
+  "responses": {
+    "201": { "description": "Created", "content": { "application/json": { "schema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } } } } } },
+    "204": { "description": "Nothing to say" },
+  },
+}

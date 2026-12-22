@@ -1,0 +1,20 @@
+summary: List users
+parameters:
+  - { name: roles, in: query, schema: { type: array, items: { enum: [admin, member] } } }
+  - name: filter
+    in: query
+    schema: { type: object, properties: { name: { type: string } } }
+  - { name: X-Tenant, in: header, schema: { type: string } }
+responses:
+  200:
+    description: Users
+    content:
+      application/json:
+        schema: { type: array, items: { type: object, required: [id], properties: { id: { type: integer } } } }
+  4XX:
+    description: A client error
+    content:
+      application/json:
+        schema: { type: object, required: [message], properties: { message: { type: string } } }
+  default:
+    description: Anything else

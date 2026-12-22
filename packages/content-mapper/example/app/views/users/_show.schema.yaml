@@ -1,0 +1,35 @@
+summary: Get a user
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema: { type: integer }
+responses:
+  200:
+    description: The user
+    content:
+      application/json:
+        schema: { $ref: "#/$defs/User" }
+  404:
+    description: No such user
+    content:
+      application/json:
+        schema: { $ref: "#/$defs/Error" }
+$defs:
+  User:
+    type: object
+    required: [id, name, role, manager]
+    properties:
+      id: { type: integer }
+      name: { type: string }
+      role: { enum: [admin, member] }
+      nickname: { type: [string, "null"] }
+      manager:
+        anyOf:
+          - { $ref: "#/$defs/User" }
+          - { type: "null" }
+  Error:
+    type: object
+    required: [message]
+    properties:
+      message: { type: string }

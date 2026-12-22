@@ -183,6 +183,10 @@ ActionController::OpenApi.configure do |config|
 end
 ```
 
+## TypeScript
+
+[`packages/content-mapper`](packages/content-mapper) lets TypeScript 7.1 import `.schema.yaml` and `.schema.jsonc` files as typed modules, and call them with a typed `fetch` client.
+
 ## Document Generation
 
 All `.schema.json` files are collected and combined with route information to produce a complete OpenAPI 3.0.3 document.

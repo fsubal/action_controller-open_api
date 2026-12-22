@@ -30,3 +30,33 @@ jobs:
       - name: Run RuboCop
         run: bundle exec rubocop --no-color lib spec
         if: matrix.ruby-version == '3.3'
+
+  content-mapper:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: packages/content-mapper
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The client is tested against the gem's dummy app.
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci && npm ci --prefix example
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test

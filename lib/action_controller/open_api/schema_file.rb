@@ -18,9 +18,23 @@ module ActionController
         when ".jsonc"
           JSONC.parse(content)
         when ".yaml", ".yml"
-          YAML.safe_load(content, permitted_classes: [Symbol])
+          stringify_integer_keys(YAML.safe_load(content, permitted_classes: [Symbol]))
         end
       end
+
+      # YAML reads an unquoted response status (`200:`) as an Integer key, while
+      # JSON, and every lookup in this gem, has it as a String.
+      def stringify_integer_keys(value)
+        case value
+        when Hash
+          value.to_h { |k, v| [k.is_a?(Integer) ? k.to_s : k, stringify_integer_keys(v)] }
+        when Array
+          value.map { |v| stringify_integer_keys(v) }
+        else
+          value
+        end
+      end
+      private_class_method :stringify_integer_keys
 
       # ("items", "show") => "app/views/items/_show.schema.{json,jsonc,yaml,yml}"
       def expected_path(controller_path, action_name)

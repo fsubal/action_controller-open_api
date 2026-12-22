@@ -1,0 +1,9 @@
+# What YAML 1.1 and Psych read differently from YAML 1.2.
+parameters:
+  - { name: sort, in: query, schema: { enum: [yes, no, on, off, y, n, "yes"] } }
+  - { name: size, in: query, schema: { enum: [010, 0x10, 1_000, 1.5, ~] } }
+responses:
+  200: { description: ok }
+  "404": { description: quoted }
+  5XX: { description: class }
+  default: { description: rest }
