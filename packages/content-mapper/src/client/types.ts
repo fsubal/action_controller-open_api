@@ -2,8 +2,11 @@
 
 export type ParameterDescriptor = { readonly name: string; readonly in: "path" | "query" | "header" };
 export type BodyKind = "json" | "multipart" | "urlencoded" | "raw";
-/** How `data` is read. With `none` the body is left unread in `response`. */
-export type ResponseKind = "json" | "blob" | "none";
+/**
+ * How `data` is read. `negotiated` is for a status with both JSON and other content, where the
+ * response's own content type decides. With `none` the body is left unread in `response`.
+ */
+export type ResponseKind = "json" | "blob" | "negotiated" | "none";
 
 /** The value a schema file's module exports by default. */
 export type OperationDescriptor = {

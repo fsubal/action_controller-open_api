@@ -21,6 +21,8 @@ export type Endpoint<T extends OperationTypes> = {
   isError(error: unknown): error is ErrorOf<Result<T>>;
 };
 
+const JSON_TYPE = /^application\/(?:[^;]+\+)?json\b/i;
+
 type AnyArgs = { path?: Record<string, unknown>; query?: object; header?: Record<string, unknown>; body?: unknown };
 
 export function createClient(client: ClientOptions = {}) {
@@ -30,7 +32,7 @@ export function createClient(client: ClientOptions = {}) {
     const call = async (args: AnyArgs = {}, options: RequestOptions = {}) => {
       const headers = new Headers(typeof client.headers === "function" ? await client.headers() : client.headers);
       // Without it Rails would take `*/*` and choose the format itself.
-      if (!headers.has("Accept") && Object.values(operation.responses).includes("json")) headers.set("Accept", "application/json");
+      if (!headers.has("Accept") && Object.values(operation.responses).some((kind) => kind === "json" || kind === "negotiated")) headers.set("Accept", "application/json");
       for (const { name, in: location } of operation.parameters) {
         const value = args.header?.[name];
         if (location === "header" && value !== undefined && value !== null) headers.set(name, String(value));
@@ -44,7 +46,8 @@ export function createClient(client: ClientOptions = {}) {
       const kind = kindOf(operation, response.status);
       if (kind === undefined) throw new UnexpectedStatusError(response);
       answered.add(response);
-      const data = kind === "json" ? await response.json() : kind === "blob" ? await response.blob() : undefined;
+      const json = kind === "json" || (kind === "negotiated" && JSON_TYPE.test(response.headers.get("Content-Type") ?? ""));
+      const data = json ? await response.json() : kind === "none" ? undefined : await response.blob();
       return { ok: response.ok, status: response.status, data, response };
     };
 

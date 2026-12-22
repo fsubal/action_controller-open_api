@@ -95,7 +95,9 @@ Schemas are read as the gem reads them:
 - `$ref` resolves `#/$defs/<name>` inside a schema. Any other is an error in the file.
 - YAML is 1.1, so an unquoted `yes` or `off` is a boolean. Aliases and unquoted dates, which the gem refuses, are errors.
 - The body is `application/json`, or else `multipart/form-data`, where a `format: binary` string is a `Blob`.
-- JSON responses are parsed, other content is a `Blob`, and a response with no `content` has `undefined` data and an unread `response`.
+- JSON responses are parsed and other content is a `Blob`. A status that declares both has a union of the two, read by the response's content type. Ask for the other content with `options.headers.Accept`.
+- A definition with a file in it has a second type for forms, `Schemas["<name>Form"]`.
+- A response with no `content` has `undefined` data and an unread `response`.
 - A keyword with no counterpart in types is ignored.
 
 Queries and forms are written the way Rails reads them: `ids[]=1&ids[]=2`, `filter[name]=a`.

@@ -11,10 +11,14 @@ export const propertyName = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test
 
 /** The names in `$defs`, and the key of `Schemas` each one is written under. */
 type Scope = ReadonlyMap<string, string>;
+type Definition = { schema: unknown; path: Path; scope: Scope };
 
 /** Converts an operation's schemas, collecting each `$defs` entry as a member of `Schemas`. */
 export class Converter {
   readonly #definitions = new Map<string, string>();
+  readonly #sources = new Map<string, Definition>();
+  /** The key of a definition as a form has it, by its own key. */
+  readonly #forms = new Map<string, string>();
   readonly #scope: Scope;
   readonly #report: (path: Path, message: string) => void;
 
@@ -41,14 +45,44 @@ export class Converter {
     if (!isObject(defs)) return outer;
     const scope = new Map(outer);
     for (const name of Object.keys(defs)) {
-      let key = name;
-      for (let n = 2; this.#definitions.has(key); n++) key = `${name}${n}`;
-      // Held before any is converted, since definitions refer to each other.
-      this.#definitions.set(key, "unknown");
+      const key = this.#reserve(name);
+      this.#sources.set(key, { schema: defs[name], path: [...path, name], scope });
       scope.set(name, key);
     }
     for (const [name, schema] of Object.entries(defs)) this.#definitions.set(scope.get(name)!, this.#convert(schema, [...path, name], scope, false));
     return scope;
+  }
+
+  /** A free key of `Schemas`, held before its type is converted, since definitions refer to each other. */
+  #reserve(name: string): string {
+    let key = name;
+    for (let n = 2; this.#definitions.has(key); n++) key = `${name}${n}`;
+    this.#definitions.set(key, "unknown");
+    return key;
+  }
+
+  /** The key a form refers to a definition by: one of its own, `<name>Form`, where the definition has a file in it. */
+  #formKey(key: string): string {
+    const known = this.#forms.get(key);
+    if (known !== undefined) return known;
+    const source = this.#sources.get(key)!;
+    if (!this.#hasFile(source.schema, source.scope, new Set([key]))) return key;
+    const formKey = this.#reserve(`${key}Form`);
+    this.#forms.set(key, formKey);
+    this.#definitions.set(formKey, this.#convert(source.schema, source.path, source.scope, true));
+    return formKey;
+  }
+
+  #hasFile(value: unknown, scope: Scope, seen: Set<string>): boolean {
+    if (Array.isArray(value)) return value.some((item) => this.#hasFile(item, scope, seen));
+    if (!isObject(value)) return false;
+    if (value.format === "binary") return true;
+    const key = typeof value.$ref === "string" ? scope.get(definitionName(value.$ref) ?? "") : undefined;
+    if (key !== undefined && !seen.has(key)) {
+      const source = this.#sources.get(key)!;
+      if (this.#hasFile(source.schema, source.scope, seen.add(key))) return true;
+    }
+    return Object.values(value).some((child) => this.#hasFile(child, scope, seen));
   }
 
   #convert(schema: unknown, path: Path, scope: Scope, form: boolean): string {
@@ -58,7 +92,7 @@ export class Converter {
 
     // Every keyword holds at once, so each gives one side of an intersection.
     const parts = [...each("allOf")];
-    if (typeof schema.$ref === "string") parts.push(this.#reference(schema.$ref, [...path, "$ref"], scope));
+    if (typeof schema.$ref === "string") parts.push(this.#reference(schema.$ref, [...path, "$ref"], scope, form));
     for (const key of ["oneOf", "anyOf"]) if (Array.isArray(schema[key])) parts.push(union(each(key)));
 
     if ("const" in schema) parts.push(literal(schema.const));
@@ -74,11 +108,12 @@ export class Converter {
     return schema.nullable === true ? union([type, "null"]) : type;
   }
 
-  #reference(ref: string, path: Path, scope: Scope): string {
-    const name = /^#\/\$defs\/([^/]+)$/.exec(ref)?.[1]?.replaceAll("~1", "/").replaceAll("~0", "~");
+  #reference(ref: string, path: Path, scope: Scope, form: boolean): string {
+    const name = definitionName(ref);
+    const key = name === undefined ? undefined : scope.get(name);
     if (name === undefined) this.#report(path, `Unsupported $ref "${ref}". action_controller-open_api resolves only "#/$defs/<name>".`);
-    else if (!scope.has(name)) this.#report(path, `"${name}" is not defined in $defs.`);
-    else return `Schemas[${JSON.stringify(scope.get(name))}]`;
+    else if (key === undefined) this.#report(path, `"${name}" is not defined in $defs.`);
+    else return `Schemas[${JSON.stringify(form ? this.#formKey(key) : key)}]`;
     return "unknown";
   }
 
@@ -119,7 +154,10 @@ export class Converter {
   }
 }
 
-function union(types: string[]): string {
+/** The `<name>` of `#/$defs/<name>`, the only reference the gem resolves. */
+const definitionName = (ref: string): string | undefined => /^#\/\$defs\/([^/]+)$/.exec(ref)?.[1]?.replaceAll("~1", "/").replaceAll("~0", "~");
+
+export function union(types: string[]): string {
   const distinct = [...new Set(types)];
   if (distinct.includes("unknown")) return "unknown";
   return distinct.length > 1 ? `(${distinct.join(" | ")})` : (distinct[0] ?? "never");

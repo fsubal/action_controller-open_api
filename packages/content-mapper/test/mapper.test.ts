@@ -68,6 +68,34 @@ test("a binary string is a file in a multipart form alone", () => {
   assert.equal(typeOf(schema), "{ file?: string }");
 });
 
+test("a form's files are kept through $ref, apart from the definition's use elsewhere", () => {
+  const { code, diagnostics } = yaml(`
+requestBody: { content: { multipart/form-data: { schema: { $ref: "#/$defs/Upload" } } } }
+responses:
+  200: { content: { application/json: { schema: { $ref: "#/$defs/Upload" } } } }
+$defs:
+  File: { type: string, format: binary }
+  Name: { type: string }
+  Upload:
+    type: object
+    properties: { file: { $ref: "#/$defs/File" }, name: { $ref: "#/$defs/Name" }, next: { $ref: "#/$defs/Upload" } }
+`);
+  assert.deepEqual(diagnostics, []);
+  assert.match(code, /  File: string;\n/);
+  assert.match(code, /  FileForm: Blob;\n/);
+  assert.match(code, /  Upload: \{ file\?: Schemas\["File"\]; name\?: Schemas\["Name"\]; next\?: Schemas\["Upload"\] \};/);
+  assert.match(code, /  UploadForm: \{ file\?: Schemas\["FileForm"\]; name\?: Schemas\["Name"\]; next\?: Schemas\["UploadForm"\] \};/);
+  assert.match(code, /Body = Schemas\["UploadForm"\];/);
+  assert.match(code, /  200: Schemas\["Upload"\];/);
+  assert.doesNotMatch(code, /NameForm/);
+});
+
+test("a status with JSON and other content has the types of both", () => {
+  const { code } = yaml(`responses:\n  200: { content: { application/json: { schema: { type: integer } }, text/csv: {} } }`);
+  assert.match(code, /  200: \(number \| Blob\);/);
+  assert.match(code, /"200":"negotiated"/);
+});
+
 test("responses: JSON, other content, none, and statuses", () => {
   const { code } = yaml(`
 responses:

@@ -62,6 +62,17 @@ test("declared responses resolve, by status, then class", async () => {
   assert.ok((await get(() => new Response("x", { status: 503 }))).data instanceof Blob);
 });
 
+test("a negotiated response is read by its content type", async () => {
+  const get = (answer: () => Response) => setup(answer, { responses: { 200: "negotiated" } });
+  const json = get(() => new Response('{"name":"a"}', { headers: { "Content-Type": "application/json; charset=utf-8" } }));
+  assert.deepEqual((await json.show({ path: { id: 1 } })).data, { name: "a" });
+  assert.equal(json.requests[0]!.headers.get("Accept"), "application/json");
+  const csv = get(() => new Response("a,b", { headers: { "Content-Type": "text/csv" } }));
+  const { data } = await csv.show({ path: { id: 1 } }, { headers: { Accept: "text/csv" } });
+  assert.equal(await (data as unknown as Blob).text(), "a,b");
+  assert.equal(csv.requests[0]!.headers.get("Accept"), "text/csv");
+});
+
 test("an undeclared status rejects, with its body unread", async () => {
   const error = await setup(() => new Response("teapot", { status: 418 })).show({ path: { id: 1 } }).then(() => undefined, (e: unknown) => e);
   assert.ok(error instanceof UnexpectedStatusError);

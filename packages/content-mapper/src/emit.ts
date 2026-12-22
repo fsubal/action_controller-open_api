@@ -5,7 +5,7 @@
 import type { BodyKind, OperationDescriptor, ParameterDescriptor, ResponseKind } from "./client/types.ts";
 import type { Diagnostic, Result } from "./kit/define.ts";
 import type { Path, SchemaFile } from "./parse.ts";
-import { Converter, isObject, propertyName, type Json } from "./schema-to-ts.ts";
+import { Converter, isObject, propertyName, union, type Json } from "./schema-to-ts.ts";
 
 export function emit(file: SchemaFile): Result {
   const diagnostics: Diagnostic[] = [];
@@ -55,18 +55,16 @@ export function emit(file: SchemaFile): Result {
   for (const [status, value] of Object.entries(isObject(operation.responses) ? operation.responses : { default: {} })) {
     if (!/^([1-5](\d\d|XX)|default)$/.test(status)) continue;
     const at = ["responses", status];
-    const content = object(value, at).content;
-    const contentType = isObject(content) ? ["application/json", ...Object.keys(content)].find((type) => type in content && isJson(type)) : undefined;
-    let type = "undefined";
-    let kind: ResponseKind = "none";
-    if (isObject(content) && contentType !== undefined) {
-      const media = [...at, "content", contentType];
-      type = converter.type(object(content[contentType], media).schema, [...media, "schema"]);
-      kind = "json";
-    } else if (isObject(content) && Object.keys(content).length) {
-      type = "Blob";
-      kind = "blob";
-    }
+    const { content } = object(value, at);
+    const media = isObject(content) ? Object.keys(content) : [];
+    const json = media.filter(isJson);
+    const types = json.map((contentType) => {
+      const path = [...at, "content", contentType];
+      return converter.type(object((content as Json)[contentType], path).schema, [...path, "schema"]);
+    });
+    if (json.length < media.length) types.push("Blob");
+    const type = types.length ? union(types) : "undefined";
+    const kind: ResponseKind = !media.length ? "none" : !json.length ? "blob" : json.length === media.length ? "json" : "negotiated";
     responses[status] = kind;
     responseTypes.push(`${/^\d+$/.test(status) ? status : JSON.stringify(status)}: ${type}`);
   }

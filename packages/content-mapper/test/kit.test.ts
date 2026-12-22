@@ -96,7 +96,7 @@ test("the packed package, under the short tsconfig entry, types a file and repor
   assert.equal(packed.status, 0, packed.output);
   const tarball = (JSON.parse(packed.stdout) as { filename: string }[])[0]!.filename;
   writeFileSync(join(app, "package.json"), JSON.stringify({ private: true }));
-  const installed = run("npm", ["install", "--offline", "--no-audit", "--no-fund", "--ignore-scripts", `./${tarball}`], app);
+  const installed = run("npm", ["install", "--prefer-offline", "--no-audit", "--no-fund", "--ignore-scripts", `./${tarball}`], app);
   assert.equal(installed.status, 0, installed.output);
   writeFileSync(join(app, "_good.schema.yaml"), "responses:\n  200: { content: { application/json: { schema: { type: integer } } } }\n");
   writeFileSync(join(app, "_bad.schema.yaml"), "responses:\n  200: { content: { application/json: { schema: { $ref: '#/$defs/User' } } } }\n");
