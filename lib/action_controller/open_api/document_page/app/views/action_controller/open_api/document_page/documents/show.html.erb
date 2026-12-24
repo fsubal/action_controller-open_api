@@ -9,10 +9,8 @@
   </style>
 </head>
 <body>
-  <div id="redoc-container"></div>
+  <%# Only the value "true" turns the telemetry off. %>
+  <redoc spec-url="<%= schema_path %>" disable-telemetry="true"></redoc>
   <%= ActionController::OpenApi.configuration.redoc_script_tag.html_safe %>
-  <script>
-    Redoc.init('<%= schema_path %>', {}, document.getElementById('redoc-container'));
-  </script>
 </body>
 </html>

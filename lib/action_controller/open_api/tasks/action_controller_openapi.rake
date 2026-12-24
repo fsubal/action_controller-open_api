@@ -108,6 +108,8 @@ namespace :action_controller_openapi do
     File.write(json_path, json_string)
     puts "Written: #{json_path}"
 
+    # `import` can't check the integrity hash, so it waits for the `<script>` that
+    # does: `load` fires only if the hash matches, and `import` then reuses that module.
     html = <<~HTML
       <!DOCTYPE html>
       <html>
@@ -120,11 +122,15 @@ namespace :action_controller_openapi do
         </style>
       </head>
       <body>
-        <div id="redoc-container"></div>
+        <redoc></redoc>
         #{ActionController::OpenApi.configuration.redoc_script_tag}
         <script>
           var spec = #{ERB::Util.json_escape(json_string)};
-          Redoc.init(spec, {}, document.getElementById('redoc-container'));
+          document.getElementById('redoc-js').addEventListener('load', function () {
+            import(this.src).then(function (redoc) {
+              redoc.init(spec, { disableTelemetry: true }, document.querySelector('redoc'));
+            });
+          });
         </script>
       </body>
       </html>

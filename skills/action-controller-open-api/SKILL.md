@@ -135,12 +135,12 @@ A route under an optional segment, such as `scope "(:locale)"`, is skipped with 
 
 Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. With both at `/openapi`, the written files hide the engine and go stale: write them only where you deploy. API-only Rails needs nothing more. `config.info` and `config.security_schemes` set the document's `info` and `components/securitySchemes`.
 
-- **The visitor's browser loads Redoc 2.5.4 from the jsDelivr CDN**, checked against a hash. Keep this default where the CDN can be reached.
+- **The visitor's browser loads Redoc 3.4.2 from the jsDelivr CDN**, checked against a hash. Keep this default where the CDN can be reached.
 - Without network access, or where a Content Security Policy blocks jsDelivr, put the file in `public/` and point to it:
 
   ```sh
-  npm pack redoc@2.5.4
-  tar -xzOf redoc-2.5.4.tgz package/bundles/redoc.standalone.js > public/redoc.standalone.js
+  npm pack redoc@3.4.2
+  tar -xzOf redoc-3.4.2.tgz package/bundles/redoc.standalone.js > public/redoc.standalone.js
   ```
 
   ```ruby
@@ -149,8 +149,10 @@ Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"
   ```
 
 - For another version from a CDN, set `redoc_js_source` to its URL and `redoc_js_integrity` to its `sha384-…` hash. Without the hash, the browser runs whatever the CDN serves.
-- **Only Redoc 2 works.** Version 3, which `latest` URLs serve, leaves the page blank.
-- The page has an inline script too, which a Content Security Policy must allow even with a copy in `public/`.
+- **Only Redoc 3 works.** Version 2 leaves the page blank.
+- Redoc is an ES module: if `redoc_js_source` is on another origin, that origin must send CORS headers.
+- Redoc loads its logo image from `cdn.redoc.ly`, even with a copy in `public/`. Its telemetry, on by default in Redoc 3, is turned off.
+- The HTML that `precompile` writes has an inline script, which a Content Security Policy must allow. The engine's page has none.
 
 ## Configure TypeScript
 
@@ -220,7 +222,7 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | Rails still validates against the old schema | Code reloading is off in this environment: restart the server |
 | `… which the schema does not declare` | The request or response is in a media type missing from `content`; see [monolith.md](references/monolith.md#actions-that-also-serve-html) |
 | `The response has status …, which the schema does not declare` | Add the status to `responses` |
-| A blank documentation page | The browser's console says why: the CDN or the inline script is blocked, or `redoc_js_source` is Redoc 3 |
+| A blank documentation page | The browser's console says why: the CDN or `precompile`'s inline script is blocked, the hash doesn't match, or `redoc_js_source` is Redoc 2 or on an origin without CORS headers |
 | An empty 500 response | A `rescue_from` for `ResponseValidationError` doesn't `render` |
 | `UnexpectedStatusError` | The status isn't declared, e.g. a 401 or 422 from a `before_action` |
 
