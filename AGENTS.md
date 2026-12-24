@@ -48,6 +48,10 @@ Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema vi
 - `test/dummy/config/openapi_routes.json` is generated: run `rake dummy:rails[action_controller_openapi:routes]` after changing the dummy app's routes or schema files
 - It must read schema files as `SchemaFile` does. Both sides test against `spec/fixtures/schema_files/`; add a fixture when either changes
 
+## Releases
+
+See [RELEASING.md](RELEASING.md). Pushing a `gem-v*` or `npm-v*` tag publishes, so push one only when asked to.
+
 ## Skill for users of the gem
 
 `skills/action-controller-open-api/` is for people who add the gem to their own project, not for work on this repository. Update it when setup, error messages or limits change.
