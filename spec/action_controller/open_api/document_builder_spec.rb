@@ -302,6 +302,23 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         expect(JSON.generate(doc)).not_to include("$defs")
       end
 
+      it "leaves data that looks like a reference as it is" do
+        data = { "mapping" => { "id" => "#/$defs/Item" }, "discriminator" => { "mapping" => { "id" => "#/$defs/Item" } }, "$ref" => "#/$defs/Item" }
+        literals = { "const" => data, "enum" => [data], "default" => data, "example" => data, "examples" => [data] }
+        doc = build("a" => { "$defs" => { "Item" => item_def }, "responses" => { "200" => content(literals.merge("mapping" => data["mapping"])) } })
+
+        schema = doc["paths"]["/a"]["get"]["responses"]["200"].dig("content", "application/json", "schema")
+        expect(schema).to eq literals.merge("mapping" => data["mapping"])
+      end
+
+      it "rewrites references under names that are keywords elsewhere" do
+        properties = %w[default const mapping discriminator properties].to_h { |name| [name, ref("Item")] }
+        doc = build("a" => { "$defs" => { "Item" => item_def }, "responses" => { "default" => content({ "properties" => properties }) } })
+
+        schema = doc["paths"]["/a"]["get"]["responses"]["default"].dig("content", "application/json", "schema")
+        expect(schema["properties"].values.uniq).to eq [{ "$ref" => "#/components/schemas/Item" }]
+      end
+
       it "names components with the characters that OpenAPI allows" do
         doc = build("a" => { "$defs" => { "My Item/v1" => item_def }, "responses" => { "200" => content(ref("My Item~1v1")) } })
 

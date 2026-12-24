@@ -4,6 +4,12 @@ module ActionController
     module Definitions
       REF = %r{\A#/\$defs/([^/]+)}
 
+      # What these hold is data, even where it looks like a reference.
+      LITERALS = %w[const enum default example examples].freeze
+
+      # The keys in these are names, so `default` in `responses` is no literal.
+      NAMED = %w[properties patternProperties dependentSchemas $defs responses content headers encoding links callbacks].freeze
+
       module_function
 
       # "#/$defs/User" => "User", nil for any other
@@ -32,21 +38,33 @@ module ActionController
         needed.empty? ? schema : schema.merge("$defs" => needed)
       end
 
+      # What the member `key` of a schema, or another part of an operation, holds.
+      def kind_of(key, child)
+        if LITERALS.include?(key) then :literal
+        elsif key == "$ref" && child.is_a?(String) then :ref
+        elsif key == "discriminator" && child.is_a?(Hash) && child["mapping"].is_a?(Hash) then :discriminator
+        elsif NAMED.include?(key) && child.is_a?(Hash) then :named
+        end
+      end
+
       def names_in(value)
         case value
-        when Hash
-          own = [value["$ref"], *mapping_of(value).values].map { |ref| name_in(ref) }
-          own.compact + value.values.flat_map { |child| names_in(child) }
+        when Hash then value.flat_map { |key, child| names_in_member(key, child) }
         when Array then value.flat_map { |child| names_in(child) }
         else []
         end
       end
 
-      # A discriminator names schemas by reference too.
-      def mapping_of(value)
-        value["mapping"].is_a?(Hash) ? value["mapping"] : {}
+      def names_in_member(key, child)
+        case kind_of(key, child)
+        when :literal then []
+        when :ref then [name_in(child)].compact
+        when :discriminator then child["mapping"].values.map { |ref| name_in(ref) }.compact
+        when :named then names_in(child.values)
+        else names_in(child)
+        end
       end
-      private_class_method :names_in, :mapping_of
+      private_class_method :names_in, :names_in_member
     end
   end
 end
