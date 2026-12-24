@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - A request without a body passes unless `requestBody` has `required: true`, which was ignored: a missing body was validated as `{}`. Add `required: true` where the action needs a body
+- An unrescued `RequestValidationError` gives a 400 instead of a 500, through `config.action_dispatch.rescue_responses`. Request specs with `show_exceptions = :rescuable` get that response where the error was raised
 - A schema file that can't be read raises `InvalidSchemaFileError`, which names the file, instead of the parser's own error
 - A response whose status the schema doesn't declare raises `ResponseValidationError`, and fails the test helper and `conform_to_openapi_schema`. It passed unchecked. 304, and a non-JSON response that the client requested, still pass; the test helper allows only the 304
 - `openapi_params` is replaced by `openapi_body_params`, for `item.update!(openapi_body_params)`, and `openapi_query_params`. It mixed the path, the query and the body, so `update!` could assign `id` or fail on a query parameter. Read path parameters from `params`. Both methods read the request itself, so changes that a `before_action` makes to `params` don't show. A value whose shape differs from the schema is dropped, also a hash with index keys (`{"0" => {...}}`, as `fields_for` sends) where the schema declares an array

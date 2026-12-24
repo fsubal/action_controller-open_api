@@ -1,9 +1,14 @@
+require "action_dispatch/railtie" # sets the `config.action_dispatch` that is added to below
 require "action_controller/open_api/document_page/engine"
 
 module ActionController
   module OpenApi
     class Railtie < Rails::Railtie
       railtie_name :action_controller_open_api
+
+      # The client's mistake, so a 400 where no `rescue_from` handles it. An
+      # application's own `rescue_responses` for it takes precedence.
+      config.action_dispatch.rescue_responses["ActionController::OpenApi::RequestValidationError"] = :bad_request
 
       initializer "action_controller_open_api.initialize" do |app|
         ActiveSupport.on_load(:action_controller) do

@@ -51,7 +51,7 @@ All gem code lives under `lib/action_controller/open_api/`:
 
 | File | Responsibility |
 | --- | --- |
-| `railtie.rb` | Hooks into Rails on boot, includes `ControllerMethods`, configures schema caching from `app.config.cache_classes`, and loads rake tasks. |
+| `railtie.rb` | Hooks into Rails on boot, includes `ControllerMethods`, configures schema caching from `app.config.cache_classes`, maps `RequestValidationError` to `400` in `config.action_dispatch.rescue_responses`, and loads rake tasks. |
 | `controller_methods.rb` | Provides `validate_by_openapi_schema!`, `validate_request_by_openapi_schema!`, `validate_response_by_openapi_schema!`, `openapi_schema`, `openapi_body_params`, and `openapi_query_params`. Discards the rendered response before re-raising `ResponseValidationError`. |
 | `schema_file.rb` | Defines supported extensions and precedence (`.schema.json` > `.schema.jsonc` > `.schema.yaml` > `.schema.yml`) and parses files, wrapping parse errors in `InvalidSchemaFileError`. |
 | `schema_file/jsonc.rb` | Strips `//` and `/* */` comments and trailing commas from `.schema.jsonc` before passing the text to `JSON.parse`. |
