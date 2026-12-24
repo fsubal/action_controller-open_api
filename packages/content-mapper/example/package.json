@@ -6,7 +6,7 @@
     "action-controller-open-api": "file:.."
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.65.0",
+    "@cloudflare/vite-plugin": "^2.1.1",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "esbuild": "^0.28.2",
