@@ -75,7 +75,8 @@ module ActionController
       end
 
       # Rails reads an array from `ids[]=1&ids[]=2`, which OpenAPI can only say by the
-      # parameter's name. An array written in another style is not one to Rails.
+      # parameter's name, and an object from `filter[name]=a`, which is `deepObject`.
+      # A parameter that asks for another style keeps it.
       def document_parameter(parameter, defs)
         name = parameter["name"].to_s
         return parameter unless parameter["in"] == "query" && !name.end_with?("[]")
@@ -83,7 +84,11 @@ module ActionController
 
         schema = parameter["schema"]
         own_defs = schema.is_a?(Hash) ? schema["$defs"] || {} : {}
-        ParameterCoercion.new(defs.merge(own_defs)).array?(schema) ? parameter.merge("name" => "#{name}[]") : parameter
+        case ParameterCoercion.new(defs.merge(own_defs)).only_type(schema)
+        when "array" then parameter.merge("name" => "#{name}[]")
+        when "object" then parameter.key?("style") ? parameter : parameter.merge("style" => "deepObject", "explode" => true)
+        else parameter
+        end
       end
 
       # OpenAPI has no optional segments. `(/:locale)/items` becomes `/items`, or

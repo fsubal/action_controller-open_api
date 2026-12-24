@@ -104,7 +104,7 @@ end
   ```
 
 - An undeclared status raises `ResponseValidationError`, also a 401 rendered by a `before_action` that is declared after the `around_action`. Exempt are 304 and non-JSON that the client requested, such as a page's redirect.
-- `openapi_params` permits the body and the query, not path parameters: `user.update!(openapi_params)` is safe, and a parent's id comes from `params[:user_id]`.
+- `openapi_params` permits the body and the query, not path parameters: `user.update!(openapi_params)` is safe, and a parent's id comes from `params[:user_id]`. For a schema that refers to itself it raises `RecursiveSchemaError`: call `params.permit` there, to a fixed depth.
 
 Tests are what keep the types true, since the client doesn't check responses at run time:
 

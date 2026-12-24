@@ -371,11 +371,26 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
     describe "query parameters" do
       let(:array) { { "type" => "array", "items" => { "type" => "integer" } } }
 
-      def name_of(parameter)
+      def document(parameter)
         schema = { "$defs" => { "Ids" => array }, "parameters" => [{ "name" => "ids", "in" => "query" }.merge(parameter)] }
         create_schema("items/index.schema.json", JSON.generate(schema))
         with_rails_routes { get "/items", to: "items#index" }
-        described_class.new(view_paths: [@tmpdir]).as_json["paths"]["/items"]["get"]["parameters"][0]["name"]
+        described_class.new(view_paths: [@tmpdir]).as_json["paths"]["/items"]["get"]["parameters"][0]
+      end
+
+      def name_of(parameter)
+        document(parameter)["name"]
+      end
+
+      it "have the style that Rails reads an object by, unless they have another" do
+        object = { "type" => "object", "properties" => { "name" => { "type" => "string" } } }
+
+        expect(document("schema" => object)).to include("name" => "ids", "style" => "deepObject", "explode" => true)
+        expect(document("schema" => { "type" => %w[object null] })).to include("style" => "deepObject")
+        expect(document("schema" => object, "style" => "form")).to include("style" => "form")
+        expect(document("schema" => object, "explode" => false)).not_to have_key("style")
+        expect(document("schema" => object, "in" => "header")).not_to have_key("style")
+        expect(document("schema" => { "type" => %w[object string] })).not_to have_key("style")
       end
 
       it "have the brackets that Rails reads an array by" do

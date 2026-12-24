@@ -258,6 +258,43 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
       end
     end
 
+    context "with a schema that refers to itself" do
+      def body(schema)
+        { "requestBody" => { "content" => { "application/json" => { "schema" => schema } } } }
+      end
+
+      def ref(name)
+        { "$ref" => "#/$defs/#{name}" }
+      end
+
+      it "raises an error that names the property" do
+        defs = { "Comment" => { "properties" => { "text" => { "type" => "string" }, "replies" => { "type" => "array", "items" => ref("Comment") } } } }
+
+        expect { permit_list(body("properties" => { "comment" => ref("Comment") }), defs: defs) }
+          .to raise_error(ActionController::OpenApi::RecursiveSchemaError, /`comment\.replies`/)
+      end
+
+      it "raises for a query parameter, and for definitions that refer to each other" do
+        defs = { "A" => { "properties" => { "b" => ref("B") } }, "B" => { "properties" => { "a" => ref("A") } } }
+        schema = { "parameters" => [{ "name" => "filter", "in" => "query", "schema" => ref("A") }] }
+
+        expect { permit_list(schema, defs: defs) }.to raise_error(ActionController::OpenApi::RecursiveSchemaError, /`filter\.b\.a`/)
+      end
+
+      it "permits a free-form object, whose depth doesn't matter" do
+        defs = { "Tree" => { "properties" => { "child" => ref("Tree") }, "additionalProperties" => true } }
+
+        expect(permit_list(body("properties" => { "tree" => ref("Tree") }), defs: defs)).to eq [{ tree: {} }]
+      end
+
+      it "permits a definition that is only used twice, also inside an alternative to itself" do
+        name = { "properties" => { "first" => { "type" => "string" } } }
+        defs = { "Name" => name, "Pair" => { "properties" => { "left" => ref("Name"), "right" => ref("Name") } } }
+
+        expect(permit_list(body("anyOf" => [ref("Name"), ref("Pair")]), defs: defs)).to eq [:first, { left: [:first] }, { right: [:first] }]
+      end
+    end
+
     context "with both requestBody and query parameters" do
       it "combines both" do
         schema = {
