@@ -167,7 +167,7 @@ test("under Cloudflare's Vite plugin, which takes .txt imports as text, a mapper
   writeFileSync(join(app, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(join(app, "note.txt"), "one\ntwo\n");
   writeFileSync(join(app, "worker.ts"), `import note from "./note.txt";\nexport default { fetch: () => Response.json(note) };\n`);
-  writeFileSync(join(app, "wrangler.jsonc"), JSON.stringify({ name: "txt", main: "worker.ts", compatibility_date: "2026-10-01" }));
+  writeFileSync(join(app, "cloudflare.config.ts"), `export default { worker: { name: "txt", entrypoint: "worker.ts", compatibilityDate: "2026-10-01" } };\n`);
   writeFileSync(join(app, "vite.config.ts"), `import { cloudflare } from "@cloudflare/vite-plugin";\nimport contentMapper from "${name}/vite";\nexport default { plugins: [contentMapper(), cloudflare({ inspectorPort: false })] };\n`);
   const result = run("node", ["--input-type=module", "-e", serve("dev")], app);
   assert.equal(result.stdout, JSON.stringify({ lines: ["one", "two"] }), result.output);
