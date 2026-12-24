@@ -369,6 +369,13 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
       expect { validate_query("007", { "anyOf" => [{ "type" => "integer", "minimum" => 10 }, { "minLength" => 3 }] }) }.not_to raise_error
     end
 
+    it "are converted by a definition with a percent-encoded name" do
+      schema = { "$ref" => "#/$defs/My%20Id", "$defs" => { "My Id" => { "type" => "integer" } } }
+
+      expect { validate_query("5", schema) }.not_to raise_error
+      expect { validate_query("x", schema) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+    end
+
     it "are converted to the types of const and enum" do
       expect { validate_query("2", { "enum" => [1, 2] }) }.not_to raise_error
       expect { validate_query("true", { "const" => true }) }.not_to raise_error
