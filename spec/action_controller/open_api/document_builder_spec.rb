@@ -384,12 +384,16 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         expect(name_of("schema" => { "$ref" => "#/$defs/Ids" })).to eq "ids[]"
         expect(name_of("schema" => { "$ref" => "#/$defs/Own", "$defs" => { "Own" => array } })).to eq "ids[]"
         expect(name_of("schema" => array, "style" => "form", "explode" => true)).to eq "ids[]"
+        expect(name_of("schema" => { "type" => "array", "enum" => [["a"], ["b"]] })).to eq "ids[]"
+        expect(name_of("schema" => { "anyOf" => [array, { "const" => nil }] })).to eq "ids[]"
       end
 
       it "keep their name otherwise" do
         expect(name_of({})).to eq "ids"
         expect(name_of("schema" => { "type" => "integer" })).to eq "ids"
         expect(name_of("schema" => { "anyOf" => [array, { "type" => "integer" }] })).to eq "ids"
+        expect(name_of("schema" => { "anyOf" => [array, { "const" => "all" }] })).to eq "ids"
+        expect(name_of("schema" => { "oneOf" => [array, { "enum" => %w[all none] }] })).to eq "ids"
         expect(name_of("schema" => array, "explode" => false)).to eq "ids"
         expect(name_of("schema" => array, "in" => "header")).to eq "ids"
         expect(name_of("schema" => array, "name" => "ids[]")).to eq "ids[]"
