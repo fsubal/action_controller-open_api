@@ -11,41 +11,77 @@ module ActionController
       end
 
       def coerce(value, schema)
-        coerce_with(value, @applicable.of(schema))
-      end
-
-      private
-
-      def coerce_with(value, schemas)
         case value
-        when String then coerce_string(value, schemas)
-        when Array then value.map { |item| coerce_with(item, items(schemas)) }
-        when Hash then value.to_h { |key, child| [key, coerce_with(child, property(schemas, key))] }
+        when String then coerce_string(value, schema)
+        when Array then coerce_items(value, schema)
+        when Hash
+          value.to_h { |key, child| [key, coerce(child, part(schema) { |s| property(s, key.to_s) })] }
         # An uploaded file, which a schema describes as a string (`format: binary`)
         else value.respond_to?(:original_filename) ? "" : value
         end
       end
 
-      def coerce_string(value, schemas)
-        types = schemas.flat_map { |schema| Array(schema["type"]) }
+      private
+
+      def coerce_string(value, schema)
+        types = types_of(schema) || []
         return value if types.include?("string")
         return Integer(value, 10) if types.include?("integer") && value.match?(INTEGER)
         return Float(value) if types.include?("number") && value.match?(NUMBER)
         return value == "true" if types.include?("boolean") && %w[true false].include?(value)
-        return [coerce_with(value, items(schemas))] if types.include?("array")
+        return coerce_items([value], schema) if types.include?("array")
 
         value
       end
 
-      def items(schemas)
-        schemas.flat_map { |schema| @applicable.of(schema["items"]) }
+      def coerce_items(values, schema)
+        items = part(schema) { |s| s["items"] }
+        values.map { |item| coerce(item, items) }
       end
 
-      def property(schemas, name)
-        schemas.flat_map do |schema|
-          properties = schema["properties"] || {}
-          @applicable.of(properties.fetch(name.to_s) { schema["additionalProperties"] })
+      def property(schema, name)
+        (schema["properties"] || {}).fetch(name) { schema["additionalProperties"] }
+      end
+
+      # The types that a value may have under every constraint of the schema: its
+      # own `type`, `$ref` and `allOf` all hold, but one of `anyOf` or `oneOf` is
+      # enough. nil if nothing says.
+      def types_of(schema, seen = [])
+        return if !schema.is_a?(Hash) || seen.any? { |other| other.equal?(schema) }
+
+        seen += [schema]
+        constraints = [schema["type"] && Array(schema["type"])]
+        constraints.concat(conjuncts(schema).map { |member| types_of(member, seen) })
+        constraints.concat(alternatives(schema).map { |members| members.map { |member| types_of(member, seen) }.compact.reduce(:|) })
+        constraints.compact.reduce { |types, others| common_types(types, others) }
+      end
+
+      # Every integer is a number too.
+      def common_types(types, others)
+        integer = [types, others].all? { |list| (list & %w[integer number]).any? } && (types | others).include?("integer")
+        (types & others) | (integer ? ["integer"] : [])
+      end
+
+      # What the schema says of a part of the value, such as a property, as a schema
+      # that keeps the difference between `allOf` and `anyOf`.
+      def part(schema, seen = [], &pick)
+        return if !schema.is_a?(Hash) || seen.any? { |other| other.equal?(schema) }
+
+        seen += [schema]
+        all = [pick.call(schema), *conjuncts(schema).map { |member| part(member, seen, &pick) }]
+        alternatives(schema).each do |members|
+          parts = members.map { |member| part(member, seen, &pick) }.compact
+          all << { "anyOf" => parts } if parts.any?
         end
+        { "allOf" => all.compact }
+      end
+
+      def conjuncts(schema)
+        [@applicable.referenced(schema), *Array(schema["allOf"])]
+      end
+
+      def alternatives(schema)
+        [schema["anyOf"], schema["oneOf"]].compact
       end
     end
   end

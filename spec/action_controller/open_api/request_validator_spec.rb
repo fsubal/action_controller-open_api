@@ -13,6 +13,7 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
       string_io = StringIO.new(body)
       allow(req).to receive(:body).and_return(string_io)
     end
+    allow(req).to receive(:content_length).and_return(nil)
     allow(req).to receive(:request_parameters).and_return(form || {})
     req
   end
@@ -124,6 +125,19 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
           expect { validate(required: required) }.not_to raise_error
           expect { validate(required: required, body: nil) }.not_to raise_error
         end
+      end
+
+      it "takes a form without fields for a body" do
+        form = { media_type: "multipart/form-data", content_length: "20" }
+        content = { "multipart/form-data" => { "schema" => { "type" => "object" } } }
+        req = mock_request(form: {})
+        allow(req).to receive(:content_length).and_return("20")
+
+        expect { described_class.new({ "requestBody" => { "required" => true, "content" => content } }).validate!(req) }.not_to raise_error
+        content["multipart/form-data"]["schema"]["required"] = ["name"]
+        expect { described_class.new({ "requestBody" => { "content" => content } }).validate!(req) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
+        expect { validate(required: false, **form) }.to raise_error(ActionController::OpenApi::RequestValidationError, /not declare/)
       end
 
       it "still validates an empty object" do
@@ -332,6 +346,22 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     it "are converted through $ref and compositions" do
       expect { validate_query({ "age" => "1" }, { "allOf" => [{ "$ref" => "#/$defs/A" }] }, defs: { "A" => { "$ref" => "#/$defs/B" }, "B" => object }) }
         .not_to raise_error
+    end
+
+    it "are converted where another constraint excludes the string that an alternative allows" do
+      either = { "anyOf" => [{ "type" => "integer" }, { "type" => "string" }] }
+
+      expect { validate_query("42", either.merge("type" => "integer")) }.not_to raise_error
+      expect { validate_query("42", { "allOf" => [either, { "type" => "number" }] }) }.not_to raise_error
+      expect { validate_query({ "a" => "42" }, { "allOf" => [{ "properties" => { "a" => either } }, { "properties" => { "a" => { "type" => "integer" } } }] }) }
+        .not_to raise_error
+      expect { validate_query("42", either.merge("maxLength" => 1)) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+    end
+
+    it "are converted by the alternative that names the property" do
+      schema = { "oneOf" => [{ "required" => ["n"], "properties" => { "n" => { "type" => "integer" } } }, { "required" => ["m"] }] }
+
+      expect { validate_query({ "n" => "5" }, schema) }.not_to raise_error
     end
 
     it "are refused where they are not of the type" do

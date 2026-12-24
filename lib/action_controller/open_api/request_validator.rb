@@ -97,9 +97,12 @@ module ActionController
         end
       end
 
-      # Rails may have read a form's body already, which then looks empty.
+      # Rails may have read a form's body already, which then looks empty. A form
+      # without fields is still a body, so its length counts too.
       def body_missing?(request)
-        return request.request_parameters.empty? if MediaType.form?(request.media_type)
+        if MediaType.form?(request.media_type)
+          return request.request_parameters.empty? && !request.content_length.to_i.positive?
+        end
 
         first_byte = request.body&.read(1)
         request.body&.rewind

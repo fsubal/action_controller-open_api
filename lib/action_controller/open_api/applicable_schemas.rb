@@ -15,8 +15,7 @@ module ActionController
         [schema, *[referenced(schema), *parts].flat_map { |part| of(part, seen) }]
       end
 
-      private
-
+      # What the schema's `$ref` leads to, if anything.
       def referenced(schema)
         ref = schema["$ref"]
         @defs[ref.delete_prefix("#/$defs/")] if ref&.start_with?("#/$defs/")
