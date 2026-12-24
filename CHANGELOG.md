@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The document page and `precompile`'s HTML load Redoc 2.5.4 from the jsDelivr CDN, with an integrity hash. `config.redoc_js_source` takes a URL or path, and `config.redoc_js_integrity` its hash; `:vendored` and `:cdn` are gone, as is the copy of Redoc in the gem. `:cdn` had stopped working, since it loaded the latest Redoc, now 3
 
 ### Fixed
+- An object in the query has `style: deepObject` in the document, as Rails reads it (`filter[name]=a`)
+- `openapi_params` raises `RecursiveSchemaError`, which names the property, for a schema that refers to itself. It raised `SystemStackError`, which a plain `rescue` doesn't catch
 - An array in the query is `ids[]` in the document, as Rails reads it. It was `ids`, so a request sent as documented gave the action one string
 - The README's `rescue_from` example no longer sends the refused values and the whole schema to the client
 - The TypeScript package resolves a `$ref` with percent-encoded characters, such as `#/$defs/My%20Item`, as the gem does

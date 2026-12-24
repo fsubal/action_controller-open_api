@@ -21,9 +21,10 @@ module ActionController
         end
       end
 
-      # Whether the schema allows nothing but an array, or null.
-      def array?(schema)
-        (types_of(schema, nil) || []) - ["null"] == ["array"]
+      # The type that the schema allows, beside null, if it is only one.
+      def only_type(schema)
+        types = (types_of(schema, nil) || []) - ["null"]
+        types.first if types.size == 1
       end
 
       private

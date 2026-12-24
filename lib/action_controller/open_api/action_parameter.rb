@@ -35,7 +35,7 @@ module ActionController
       def permit_list_from_query_parameters
         Array(@schema["parameters"])
           .select { |p| p["in"] == "query" }
-          .flat_map { |p| schema_to_permit(p["name"].to_sym, @applicable.of(p["schema"])) }
+          .flat_map { |p| schema_to_permit([p["name"]], @applicable.of(p["schema"])) }
       end
 
       # Converts the `properties` of schemas that all apply to one object.
@@ -48,20 +48,28 @@ module ActionController
       #
       # An array or object that may also be null or a scalar is listed as :key too,
       # without which `permit` drops the null.
-      def properties_to_permit_list(schemas)
+      #
+      # `path` has the names that lead here, and `outer` the schemas with
+      # properties of each object around this one. The same again would go on forever.
+      def properties_to_permit_list(schemas, path = [], outer = [])
         names = schemas.flat_map { |schema| (schema["properties"] || {}).keys }.uniq
+        level = schemas.select { |schema| schema["properties"] }.map(&:object_id).uniq.sort
+        raise RecursiveSchemaError, path if outer.include?(level)
+
         names.flat_map do |name|
-          schema_to_permit(name.to_sym, schemas.flat_map { |schema| @applicable.of(schema.dig("properties", name)) })
+          properties = schemas.flat_map { |schema| @applicable.of(schema.dig("properties", name)) }
+          schema_to_permit([*path, name], properties, [*outer, level])
         end
       end
 
-      def schema_to_permit(key, schemas)
+      def schema_to_permit(path, schemas, outer = [])
+        key = path.last.to_sym
         types = schemas.flat_map { |schema| Array(schema["type"]) }
 
         if types.include?("object") || schemas.any? { |schema| schema["properties"] }
-          filter = object_filter(schemas)
+          filter = object_filter(schemas, path, outer)
         elsif types.include?("array")
-          filter = properties_to_permit_list(schemas.flat_map { |schema| @applicable.of(schema["items"]) })
+          filter = properties_to_permit_list(schemas.flat_map { |schema| @applicable.of(schema["items"]) }, path, outer)
         else
           return [key]
         end
@@ -69,12 +77,12 @@ module ActionController
         (types - %w[object array]).any? ? [key, { key => filter }] : [{ key => filter }]
       end
 
-      def object_filter(schemas)
+      def object_filter(schemas, path, outer)
         additional = schemas.map { |schema| schema["additionalProperties"] }.compact
-        properties = properties_to_permit_list(schemas)
-        return {} if additional.any? || (properties.empty? && additional.empty?)
+        return {} if additional.any?
 
-        properties
+        properties = properties_to_permit_list(schemas, path, outer)
+        properties.empty? && additional.empty? ? {} : properties
       end
     end
   end

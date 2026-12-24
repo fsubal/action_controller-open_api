@@ -208,7 +208,7 @@ class ItemsController < ApplicationController
 end
 ```
 
-It follows `$ref`, `allOf`, `anyOf` and `oneOf`, and handles nested objects, arrays and free-form objects (`"type": "object"` without `properties`, or with `additionalProperties`, where every key is permitted). If the body has several media types, the request's decides. Two things it can't express, because `permit` can't: the items of an array of arrays, and of an array of free-form objects, are dropped. Read those from `params`. A schema that refers to itself isn't supported.
+It follows `$ref`, `allOf`, `anyOf` and `oneOf`, and handles nested objects, arrays and free-form objects (`"type": "object"` without `properties`, or with `additionalProperties`, where every key is permitted). If the body has several media types, the request's decides. Two things it can't express, because `permit` can't: the items of an array of arrays, and of an array of free-form objects, are dropped. Read those from `params`. A schema that refers to itself, such as a comment with replies, raises `RecursiveSchemaError`, because `permit` needs a fixed depth: call `params.permit` yourself there. Validation has no such limit.
 
 Query parameters are also included. Path parameters are excluded, so that `item.update!(openapi_params)` doesn't assign `id`: read them from `params`, as in `Item.new(user_id: params[:user_id], **openapi_params)`. Header and cookie parameters are excluded too (they are not part of the Rails params hash).
 
@@ -277,7 +277,7 @@ All schema files are collected and combined with route information to produce a 
 - `$defs` become `components/schemas`. Files that define the same schema under one name share it. Where the schemas differ, the later one is named after its action, such as `items.show.User`.
 - An optional route segment is left out, so `(/:locale)/items` is `/items`, unless the schema declares its path parameter.
 - An action with several routes has the first one. A route with several methods has an operation for each.
-- An array in the query is written `ids[]`, since Rails reads one from `ids[]=1&ids[]=2`. Write `ids` in the schema file, as in `params[:ids]`. For an object, add `"style": "deepObject"` to the parameter, so that the document says `filter[name]=a`; the gem doesn't add it.
+- An array in the query is written `ids[]`, since Rails reads one from `ids[]=1&ids[]=2`. Write `ids` in the schema file, as in `params[:ids]`. An object gets `"style": "deepObject"`, which is `filter[name]=a`. A parameter with another `style`, or `"explode": false`, is left as it is.
 
 ### Mountable Engine (development)
 
