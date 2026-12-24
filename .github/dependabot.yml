@@ -1,0 +1,42 @@
+# Redoc, which the document page loads from a CDN, is updated by update-redoc.yml instead.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Opens a pull request only where the gemspec or the Gemfile excludes a new version. Within them,
+  # with no Gemfile.lock, each CI run takes the newest, which is why test.yml also runs weekly.
+  - package-ecosystem: bundler
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  # The example links to the package, so one pull request updates both.
+  - package-ecosystem: npm
+    directories:
+      - /packages/content-mapper
+      - /packages/content-mapper/example
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # Keeps the package's users from needing a newer dependency than it does.
+    versioning-strategy: increase-if-necessary
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Its major version is that of Node.js.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

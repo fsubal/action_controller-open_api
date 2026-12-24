@@ -10,6 +10,7 @@
 - `rake dummy:server` — start the dummy Rails app at `test/dummy/`
 - `rake dummy:console` — open a Rails console in the dummy app
 - `rake dummy:rails[routes]` — run arbitrary Rails commands in the dummy app
+- `rake redoc:update` — update the default Redoc: its URL, hash, and the documents that name its version. `update-redoc.yml` runs it weekly and opens a pull request; Dependabot updates the rest
 
 ## Architecture
 
