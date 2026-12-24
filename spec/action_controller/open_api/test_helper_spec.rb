@@ -42,7 +42,7 @@ RSpec.describe ActionController::OpenApi::TestHelper do
     file.write(JSON.generate(content))
   end
 
-  def mock_response(status:, body:, controller_path:, action_name:)
+  def mock_response(status:, body:, controller_path:, action_name:, media_type: "application/json")
     request = double("request",
       path_parameters: { controller: controller_path, action: action_name }
     )
@@ -52,7 +52,7 @@ RSpec.describe ActionController::OpenApi::TestHelper do
       [double("view_path", to_path: @tmpdir.to_s)]
     )
     allow(request).to receive(:controller_class).and_return(controller_class)
-    double("response", status: status, body: body, request: request)
+    double("response", status: status, body: body, media_type: media_type, request: request)
   end
 
   def set_response(resp)
@@ -120,6 +120,20 @@ RSpec.describe ActionController::OpenApi::TestHelper do
       expect { helper.assert_response_conforms_to_openapi_schema }.to raise_error(RuntimeError) do |error|
         expect(error.message).to include("Invalid JSON")
       end
+    end
+
+    it "raises on an HTML response unless the schema declares it" do
+      response_to = lambda do |action_name|
+        mock_response(status: 200, body: "<html></html>", media_type: "text/html", controller_path: "items", action_name: action_name)
+      end
+      create_schema("items", "show", schema)
+      set_response(response_to.call("show"))
+      expect { helper.assert_response_conforms_to_openapi_schema }.to raise_error(RuntimeError, %r{text/html})
+
+      schema["responses"]["200"]["content"]["text/html"] = {}
+      create_schema("items", "index", schema)
+      set_response(response_to.call("index"))
+      expect { helper.assert_response_conforms_to_openapi_schema }.not_to raise_error
     end
 
     it "passes when schema has no responses key" do

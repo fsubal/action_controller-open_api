@@ -8,6 +8,7 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     allow(req).to receive(:path_parameters).and_return(path)
     allow(req).to receive(:headers).and_return(headers)
     allow(req).to receive(:cookie_jar).and_return({})
+    allow(req).to receive(:media_type).and_return("application/json")
     if body
       string_io = StringIO.new(body)
       allow(req).to receive(:body).and_return(string_io)
@@ -193,7 +194,7 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
       body_io = StringIO.new('{"name": "test"}')
       request = double("request",
         query_parameters: {}, path_parameters: {},
-        headers: {}, cookie_jar: {}, body: body_io
+        headers: {}, cookie_jar: {}, body: body_io, media_type: "application/json"
       )
 
       described_class.new(schema).validate!(request)
@@ -294,6 +295,56 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
       }
       request = mock_request(body: '{"name": "test"}')
       expect { described_class.new(schema).validate!(request) }.not_to raise_error
+    end
+  end
+
+  describe "request media types" do
+    let(:json_content) do
+      { "application/json" => { "schema" => { "type" => "object", "required" => ["name"] } } }
+    end
+    let(:urlencoded) { "application/x-www-form-urlencoded" }
+
+    def validate(content, media_type:, **request)
+      req = mock_request(**request)
+      allow(req).to receive(:media_type).and_return(media_type)
+      described_class.new({ "requestBody" => { "content" => content } }).validate!(req)
+    end
+
+    it "raises on an undeclared media type, naming it" do
+      expect { validate(json_content, body: "name: test", media_type: "text/yaml") }
+        .to raise_error(ActionController::OpenApi::RequestValidationError, %r{Invalid JSON.*text/yaml})
+    end
+
+    it "raises on an undeclared form whose body Rails has already read" do
+      content = { "application/json" => { "schema" => { "type" => "object" } } }
+
+      [urlencoded, "multipart/form-data"].each do |media_type|
+        expect { validate(content, body: "", form: { "name" => "test" }, media_type: media_type) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /#{media_type}.*not declare/)
+        expect { validate(content, body: "", media_type: media_type) }.not_to raise_error
+      end
+    end
+
+    it "does not parse a declared non-JSON body as JSON" do
+      expect { validate(json_content.merge(urlencoded => {}), body: "name=test", media_type: urlencoded) }
+        .not_to raise_error
+    end
+
+    it "validates a multipart body against its own schema when JSON is declared too" do
+      form_content = { "multipart/form-data" => { "schema" => { "type" => "object", "required" => ["title"] } } }
+      content = json_content.merge(form_content)
+
+      expect { validate(content, form: { "title" => "a" }, body: "--x", media_type: "multipart/form-data") }
+        .not_to raise_error
+      expect { validate(content, form: { "name" => "a" }, body: "--x", media_type: "multipart/form-data") }
+        .to raise_error(ActionController::OpenApi::RequestValidationError, /title/)
+    end
+
+    it "validates JSON, or a body without a media type, as JSON when a form is declared too" do
+      ["application/json", nil].each do |media_type|
+        expect { validate(json_content.merge(urlencoded => {}), body: "{}", media_type: media_type) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
+      end
     end
   end
 

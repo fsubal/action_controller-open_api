@@ -16,7 +16,7 @@ module ActionController
       end
 
       def validate_response_by_openapi_schema!
-        ResponseValidator.new(openapi_schema).validate!(response)
+        ResponseValidator.new(openapi_schema).validate!(response, requested_formats: request.formats)
       rescue ResponseValidationError
         discard_rendered_response
         raise

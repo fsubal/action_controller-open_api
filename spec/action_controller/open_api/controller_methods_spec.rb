@@ -127,7 +127,7 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
         body_io = StringIO.new("")
         controller.request = double("request",
           query_parameters: {}, path_parameters: { id: "1" },
-          headers: {}, cookie_jar: {}, body: body_io
+          headers: {}, cookie_jar: {}, body: body_io, formats: []
         )
         controller.response = double("response",
           status: 200, body: '{"id": 1, "name": "Test"}'
@@ -148,7 +148,7 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
         body_io = StringIO.new("")
         controller.request = double("request",
           query_parameters: {}, path_parameters: {},
-          headers: {}, cookie_jar: {}, body: body_io
+          headers: {}, cookie_jar: {}, body: body_io, formats: []
         )
 
         yielded = false
@@ -163,10 +163,10 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
         body_io = StringIO.new("")
         controller.request = double("request",
           query_parameters: {}, path_parameters: { id: "1" },
-          headers: {}, cookie_jar: {}, body: body_io
+          headers: {}, cookie_jar: {}, body: body_io, formats: []
         )
         controller.response = double("response",
-          status: 200, body: '{"bad": "data"}', committed?: true
+          status: 200, body: '{"bad": "data"}', media_type: "application/json", committed?: true
         )
 
         yielded = false
@@ -240,6 +240,60 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
 
       expect(status).to eq 500
       expect(body).to eq ""
+    end
+  end
+
+  describe "validating a respond_to action in a real controller" do
+    let(:rails_controller_class) do
+      Class.new(ActionController::Base) do
+        include ActionController::OpenApi::ControllerMethods
+
+        def self.name
+          "ItemsController"
+        end
+
+        around_action :validate_by_openapi_schema!
+
+        def show
+          respond_to do |format|
+            format.html { render html: "<p>Item</p>".html_safe }
+            format.json { render json: { bad: "data" } }
+          end
+        end
+
+        def html_only
+          render html: "<p>Item</p>".html_safe
+        end
+      end
+    end
+
+    before do
+      allow(resolver).to receive(:resolve).and_return(schema.except("parameters"))
+      rails_controller_class._openapi_schema_resolver = resolver
+    end
+
+    def get(action, accept:)
+      env = Rack::MockRequest.env_for("/items/1", "HTTP_ACCEPT" => accept)
+      rails_controller_class.action(action).call(env)
+    end
+
+    it "leaves the HTML page alone" do
+      ["text/html", "text/html,application/xhtml+xml,*/*;q=0.8"].each do |accept|
+        status, = get(:show, accept: accept)
+        expect(status).to eq 200
+      end
+    end
+
+    it "validates the JSON" do
+      expect { get(:show, accept: "application/json") }
+        .to raise_error(ActionController::OpenApi::ResponseValidationError, /id/)
+    end
+
+    it "raises when the client did not ask for the HTML it got" do
+      ["application/json", "*/*"].each do |accept|
+        expect { get(:html_only, accept: accept) }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError, %r{text/html})
+      end
     end
   end
 end
