@@ -136,6 +136,14 @@ RSpec.describe ActionController::OpenApi::TestHelper do
       expect { helper.assert_response_conforms_to_openapi_schema }.not_to raise_error
     end
 
+    it "raises on a status that the schema does not declare" do
+      create_schema("items", "show", { "responses" => { "200" => {} } })
+      resp = mock_response(status: 500, body: "{}", controller_path: "items", action_name: "show")
+      set_response(resp)
+
+      expect { helper.assert_response_conforms_to_openapi_schema }.to raise_error(/status 500, which the schema does not declare/)
+    end
+
     it "passes when schema has no responses key" do
       create_schema("items", "show", { "summary" => "Get an item" })
       resp = mock_response(status: 200, body: "anything", controller_path: "items", action_name: "show")

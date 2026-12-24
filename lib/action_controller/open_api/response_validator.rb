@@ -8,25 +8,32 @@ module ActionController
         @defs = schema["$defs"] || {}
       end
 
-      # A response in a media type that the schema doesn't declare is an error,
-      # unless it is one of `requested_formats` (`request.formats`): then the
+      # A response with a status or a media type that the schema doesn't declare
+      # is an error, unless its media type is one of `requested_formats` (`request.formats`): then the
       # client asked for e.g. the HTML side of a `respond_to`, which an API
       # schema need not mention.
       def validate!(response, requested_formats: [])
         responses = schema["responses"]
         return unless responses
 
-        status = response.status.to_s
-        response_schema = find_response_schema(responses, status)
-        return unless response_schema
+        return if requested_non_json?(response.media_type, requested_formats)
 
-        content = response_schema["content"]
+        status = response.status.to_s
+        key = find_response_key(responses, status)
+        unless key
+          # An answer to a conditional GET (`stale?`), which any 200 may become.
+          return if status == "304"
+          return if response.media_type.nil? && page_requested?(requested_formats)
+
+          raise ResponseValidationError, [{ "error" => undeclared_status_message(responses, status) }]
+        end
+
+        content = responses[key] && responses[key]["content"]
         return unless content
 
         json_schema = content.dig("application/json", "schema")
         return unless json_schema
         return if MediaType.declared_besides_json?(content, response.media_type)
-        return if requested_non_json?(response.media_type, requested_formats)
 
         body = begin
           JSON.parse(response.body)
@@ -48,6 +55,13 @@ module ActionController
         requested_formats.any? { |format| format == media_type }
       end
 
+      # `redirect_to` and `head` may leave the media type unset, so what the client
+      # asked for first decides whether the response is part of an HTML page.
+      def page_requested?(requested_formats)
+        format = requested_formats.first.to_s
+        !["", "*/*"].include?(format) && !MediaType.json?(format)
+      end
+
       def invalid_json_message(media_type, error)
         message = "Invalid JSON in response body: #{error.message}"
         return message if media_type.nil? || MediaType.json?(media_type)
@@ -55,10 +69,14 @@ module ActionController
         "#{message} (the response is #{media_type}, which the schema does not declare)"
       end
 
-      def find_response_schema(responses, status)
-        responses[status] ||
-          responses[wildcard_status(status)] ||
-          responses["default"]
+      # A key may have no value, as `204:` does in YAML, and still declares its status.
+      def find_response_key(responses, status)
+        [status, wildcard_status(status), "default"].find { |key| responses.key?(key) }
+      end
+
+      def undeclared_status_message(responses, status)
+        declared = responses.empty? ? "none" : responses.keys.join(", ")
+        "The response has status #{status}, which the schema does not declare (declared: #{declared})"
       end
 
       def wildcard_status(status)
