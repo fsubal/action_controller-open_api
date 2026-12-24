@@ -8,11 +8,13 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Result } from "../src/kit/define.ts";
 import mapper from "../src/mapper.ts";
-import { routeOf } from "../src/routes.ts";
+import { routesOf } from "../src/routes.ts";
 import vite from "../src/vite.ts";
 
 const show = "app/views/users/show.schema.yaml";
 const routes = (...paths: string[]) => JSON.stringify({ version: 1, routes: { [show]: paths.map((path) => ({ path, method: "GET" })) } });
+
+const modules = fileURLToPath(new URL("../example/node_modules", import.meta.url));
 
 type ViteServer = { transformRequest(url: string): Promise<{ code: string } | null>; close(): Promise<void> };
 
@@ -31,11 +33,11 @@ function project(t: TestContext, files: Record<string, string>) {
 
 test("a route is found by the schema file's path from the nearest routes file", (t) => {
   const { root, write } = project(t, { "config/openapi_routes.json": routes("/users/{id}") });
-  assert.deepEqual(routeOf(join(root, show)), { path: "/users/{id}", method: "GET" });
-  assert.equal(routeOf(join(root, "app/views/users/index.schema.yaml")), undefined);
+  assert.deepEqual(routesOf(join(root, show)), [{ path: "/users/{id}", method: "GET" }]);
+  assert.deepEqual(routesOf(join(root, "app/views/users/index.schema.yaml")), []);
   // An application inside another one's directory has its own.
   write("apps/admin/config/openapi_routes.json", routes("/admin/users/{id}"));
-  assert.equal(routeOf(join(root, "apps/admin", show))?.path, "/admin/users/{id}");
+  assert.equal(routesOf(join(root, "apps/admin", show))[0]?.path, "/admin/users/{id}");
 });
 
 test("the module has the route where there is one, and is the same as before where there is not", (t) => {
@@ -46,13 +48,47 @@ test("the module has the route where there is one, and is the same as before whe
   assert.match(code(), /^const operation = \{"route":\{"path":"\/users\/\{id\}","method":"GET"\},/m);
 });
 
-test("the first of several routes is taken, and keys not known are ignored", (t) => {
+test("the routes are read in order, and keys not known are ignored", (t) => {
   const { root, write } = project(t, { "config/openapi_routes.json": routes("/users/{id}", "/teams/{team_id}/users/{id}") });
-  assert.equal(routeOf(join(root, show))?.path, "/users/{id}");
+  assert.deepEqual(routesOf(join(root, show)).map(({ path }) => path), ["/users/{id}", "/teams/{team_id}/users/{id}"]);
   write("config/openapi_routes.json", JSON.stringify({ version: 1, later: true, routes: { [show]: [{ path: "/a", method: "GET", name: "a" }] } }));
-  assert.deepEqual(routeOf(join(root, show)), { path: "/a", method: "GET" });
+  assert.deepEqual(routesOf(join(root, show)), [{ path: "/a", method: "GET" }]);
   write("config/openapi_routes.json", routes());
-  assert.equal(routeOf(join(root, show)), undefined);
+  assert.deepEqual(routesOf(join(root, show)), []);
+});
+
+test("of several routes, the one with the schema's path parameters is taken", (t) => {
+  const { root, write } = project(t, {});
+  const chosen = (parameters: string[], ...paths: string[]) => {
+    write("config/openapi_routes.json", routes(...paths));
+    const source = JSON.stringify({ parameters: parameters.map((name) => ({ name, in: "path", required: true })), responses: {} });
+    const { route, candidates } = JSON.parse(/^const operation = (.*) as const;$/m.exec((mapper.transform(source, join(root, show)) as Result).code)![1]!);
+    return candidates ?? route?.path;
+  };
+  const nested = ["/users/{user_id}/items", "/items"];
+  assert.equal(chosen([], ...nested), "/items");
+  assert.equal(chosen(["user_id"], ...nested), "/users/{user_id}/items");
+  // In whatever order the schema has them.
+  assert.equal(chosen(["id", "user_id"], "/items/{id}", "/users/{user_id}/items/{id}"), "/users/{user_id}/items/{id}");
+  // None fits: the first, for the client's types to say what is wrong.
+  assert.equal(chosen(["id"], ...nested), "/users/{user_id}/items");
+  assert.deepEqual(chosen([], "/items", "/users/{user_id}/items", "/v2/items"), ["GET /items", "GET /v2/items"]);
+});
+
+test("tsc asks for the path and method where several routes fit, and names them", (t) => {
+  const { root, write } = project(t, {
+    "config/openapi_routes.json": routes("/users", "/v2/users"),
+    [show]: "responses: { '200': {} }\n",
+    "package.json": '{ "type": "module" }',
+    "tsconfig.json": JSON.stringify({ compilerOptions: { module: "esnext", moduleResolution: "bundler", target: "es2023", strict: true, noEmit: true, types: [] }, contentMappers: [{ package: "action-controller-open-api" }], files: ["main.ts"] }),
+  });
+  symlinkSync(modules, join(root, "node_modules"));
+  const tsc = (args: string) => {
+    write("main.ts", `import { createClient } from "action-controller-open-api/client";\nimport show from "./${show}";\ncreateClient().fromOperation(${args});\n`);
+    return spawnSync("node", ["node_modules/typescript/bin/tsc", "--runExternalCode"], { cwd: root, encoding: "utf8" }).stdout;
+  };
+  assert.match(tsc("show"), /'readonly \["GET \/users", "GET \/v2\/users"\]' is not assignable to type '"Several routes fit the schema: pass the path and method of one"'/);
+  assert.equal(tsc('"/v2/users", "GET", show'), "");
 });
 
 test("a routes file of another version is a problem that says what to update", (t) => {
@@ -71,8 +107,6 @@ test("a routes file that cannot be read is a problem, not a missing route", (t) 
     assert.match(diagnostics![0]!.message, /openapi_routes\.json is not a routes file/);
   }
 });
-
-const modules = fileURLToPath(new URL("../example/node_modules", import.meta.url));
 
 /** What a build prints without a routes file, once there is one, and once the route has changed. */
 function acrossRoutes(files: Record<string, string>, t: TestContext, run: (root: string) => string) {

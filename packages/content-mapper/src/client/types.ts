@@ -13,8 +13,10 @@ export type Route = { readonly path: string; readonly method: Method };
 
 /** The value a schema file's module exports by default. */
 export type OperationDescriptor = {
-  /** From the routes file, where it has the schema file. */
+  /** From the routes file, where it has one for the schema file. */
   readonly route?: Route;
+  /** Instead of `route`, where the routes file has several that fit the schema: each as `GET /users`. */
+  readonly candidates?: readonly string[];
   readonly parameters: readonly ParameterDescriptor[];
   readonly body: { readonly contentType: string; readonly kind: BodyKind } | null;
   /** By status: `"200"`, `"4XX"` or `"default"`. */
@@ -37,8 +39,13 @@ export type CheckedPath<Path extends string, T extends OperationTypes> = [Exclud
     : `The path lacks {${Exclude<keyof T["path"], PathNames<Path>> & string}}, a path parameter of the schema`
   : `The schema has no path parameter "${Exclude<PathNames<Path>, keyof T["path"]>}"`;
 
-/** An operation whose route is known: `bin/rails action_controller_openapi:routes` writes it. */
-export type Routed<Path extends string, T extends OperationTypes> = Operation<T> & { readonly route: { readonly path: Path extends CheckedPath<Path, T> ? Path : CheckedPath<Path, T> } };
+/**
+ * An operation whose route is known: `bin/rails action_controller_openapi:routes` writes it.
+ * `Candidate` is `string` where the operation's type names no candidates.
+ */
+export type Routed<Path extends string, T extends OperationTypes, Candidate extends string> = Operation<T> & { readonly candidates?: readonly Candidate[] } & (string extends Candidate
+    ? { readonly route: { readonly path: Path extends CheckedPath<Path, T> ? Path : CheckedPath<Path, T> } }
+    : { readonly candidates: "Several routes fit the schema: pass the path and method of one" });
 
 // ---- The arguments ----
 

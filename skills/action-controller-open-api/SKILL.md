@@ -130,7 +130,7 @@ bin/rails action_controller_openapi:routes && git diff --exit-code config/openap
 
 The first time, `git add` the file before relying on that check: `git diff` ignores untracked files.
 
-A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning. An action with several routes gets the first in the file. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
+A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning. Of an action's several routes, the one whose `{names}` are the schema's path parameters is taken; where more than one fits, there is a type error. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
 
 ## The documentation page
 
@@ -218,6 +218,7 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | `… has no default export` | The schema file has an error: open it, or run `tsc`. In an editor, also see [vscode.md](references/vscode.md) |
 | `… is not a module`, only in the editor | The mapper couldn't start; see [vscode.md](references/vscode.md) |
 | `Property 'route' is missing` | The action isn't in `config/openapi_routes.json`: run the task and read its warnings |
+| `Several routes fit the schema` | More than one route of the action has the schema's path parameters: write the path and method, `fromOperation("/v2/items", "GET", itemsIndex)` |
 | Missing `parameters`, `body` on a schema import | It is a `.schema.json` |
 | `No loader is configured for ".yaml" files` | esbuild runs without the plugin |
 | Rails still validates against the old schema | Code reloading is off in this environment: restart the server |

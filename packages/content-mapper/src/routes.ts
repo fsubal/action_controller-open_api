@@ -21,18 +21,17 @@ export function routesFiles(directory: string): { paths: string[]; text: string 
 
 const VERSION = 1;
 
-/** The first route of a schema file, or undefined where none is written. Throws on a routes file it cannot read. */
-export function routeOf(file: string): Route | undefined {
+/** The routes of a schema file, none where none is written. Throws on a routes file it cannot read. */
+export function routesOf(file: string): Route[] {
   const { paths, text } = routesFiles(dirname(file));
-  if (text === undefined) return undefined;
+  if (text === undefined) return [];
   const path = paths.at(-1)!;
-  const routes = parse(path, text)[relative(dirname(dirname(path)), file).split(sep).join("/")];
-  if (routes === undefined) return undefined;
+  const routes = parse(path, text)[relative(dirname(dirname(path)), file).split(sep).join("/")] ?? [];
   if (!Array.isArray(routes)) throw unreadable(path);
-  const route: unknown = routes[0];
-  if (route === undefined) return undefined;
-  if (!isObject(route) || typeof route.path !== "string" || !METHODS.has(route.method)) throw unreadable(path);
-  return { path: route.path, method: route.method as Method };
+  return routes.map((route: unknown) => {
+    if (!isObject(route) || typeof route.path !== "string" || !METHODS.has(route.method)) throw unreadable(path);
+    return { path: route.path, method: route.method as Method };
+  });
 }
 
 const METHODS = new Set<unknown>(["GET", "POST", "PUT", "PATCH", "DELETE"] satisfies Method[]);

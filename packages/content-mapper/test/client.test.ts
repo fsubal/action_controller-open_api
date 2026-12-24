@@ -103,4 +103,8 @@ test("an operation with a route needs no path or method, and one without is refu
   assert.deepEqual(requests.map(({ method, url }) => `${method} ${url}`), ["PATCH https://api.test/users/2", "PUT https://api.test/v2/users/2"]);
   // @ts-expect-error It has no route.
   assert.throws(() => fromOperation(operation), /action_controller_openapi:routes/);
+  const several = { ...operation, candidates: ["PATCH /users/{id}", "PATCH /v2/users/{id}"] } as const;
+  // @ts-expect-error Which one is not known.
+  assert.throws(() => fromOperation(several), /Several routes fit the schema: PATCH \/users\/\{id\}, PATCH \/v2\/users\/\{id\}\. Pass/);
+  fromOperation("/v2/users/{id}", "PATCH", several);
 });

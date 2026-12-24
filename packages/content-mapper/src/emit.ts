@@ -7,7 +7,7 @@ import type { Diagnostic, Result } from "./kit/define.ts";
 import type { Path, SchemaFile } from "./parse.ts";
 import { Converter, isObject, propertyName, union, type Json } from "./schema-to-ts.ts";
 
-export function emit(file: SchemaFile, route?: Route): Result {
+export function emit(file: SchemaFile, routes: Route[] = []): Result {
   const diagnostics: Diagnostic[] = [];
   const report = (path: Path, message: string) => void diagnostics.push({ message, ...file.locate(path) });
   const operation = file.value;
@@ -69,7 +69,7 @@ export function emit(file: SchemaFile, route?: Route): Result {
     responseTypes.push(`${/^\d+$/.test(status) ? status : JSON.stringify(status)}: ${type}`);
   }
 
-  const descriptor: OperationDescriptor = { ...(route && { route }), parameters, body, responses };
+  const descriptor: OperationDescriptor = { ...chosen(routes, parameters), parameters, body, responses };
   const code = [
     `export type Schemas = ${block([...converter.definitions].map(([name, type]) => `${propertyName(name)}: ${type}`))};`,
     `export type PathParams = ${block(members.path)};`,
@@ -83,6 +83,19 @@ export function emit(file: SchemaFile, route?: Route): Result {
     "",
   ].join("\n");
   return { code, diagnostics };
+}
+
+/**
+ * The one route whose `{names}` are the schema's path parameters, or the candidates where several
+ * are. Where none is, the first, whose names the client's types then report.
+ */
+function chosen(routes: Route[], parameters: ParameterDescriptor[]): Pick<OperationDescriptor, "route" | "candidates"> {
+  const names = (all: string[]) => JSON.stringify([...new Set(all)].sort());
+  const declared = names(parameters.filter((parameter) => parameter.in === "path").map(({ name }) => name));
+  const fitting = routes.filter(({ path }) => names([...path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]!)) === declared);
+  if (fitting.length > 1) return { candidates: fitting.map(({ path, method }) => `${method} ${path}`) };
+  const route = fitting[0] ?? routes[0];
+  return route ? { route } : {};
 }
 
 const block = (members: string[]): string => (members.length ? `{\n${members.map((member) => `  ${member};\n`).join("")}}` : "{}");
