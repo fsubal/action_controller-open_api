@@ -33,11 +33,12 @@ module ActionController
     REDOC_JS_INTEGRITY = "sha384-w447zOpYfw/1Tv/5AK9NfHTlQIqE3RVR6KY62jCyy9zNDgO64cMwGGP1Fj0zJVf5".freeze
 
     class Configuration
-      attr_accessor :info, :redoc_js_source
+      attr_accessor :info, :security_schemes, :redoc_js_source
       attr_writer :redoc_js_integrity
 
       def initialize
         @info = nil
+        @security_schemes = nil
         @redoc_js_source = REDOC_JS_URL
       end
 

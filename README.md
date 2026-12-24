@@ -240,7 +240,7 @@ When response validation fails, the response that the action rendered is discard
 
 ### 5. Configure
 
-Set the OpenAPI document's info section in an initializer:
+Set the parts of the OpenAPI document that belong to no single action in an initializer:
 
 ```ruby
 # config/initializers/openapi.rb
@@ -250,8 +250,15 @@ ActionController::OpenApi.configure do |config|
     "version" => "1.0.0",
     "description" => "My application API"
   }
+
+  # components/securitySchemes
+  config.security_schemes = {
+    "bearer" => { "type" => "http", "scheme" => "bearer" }
+  }
 end
 ```
+
+A schema file then names the scheme that its action needs, with `"security": [{ "bearer": [] }]`. This is for the document only: the gem doesn't check credentials.
 
 ## TypeScript
 
@@ -270,7 +277,7 @@ All schema files are collected and combined with route information to produce a 
 - `$defs` become `components/schemas`. Files that define the same schema under one name share it. Where the schemas differ, the later one is named after its action, such as `items.show.User`.
 - An optional route segment is left out, so `(/:locale)/items` is `/items`, unless the schema declares its path parameter.
 - An action with several routes has the first one. A route with several methods has an operation for each.
-- `security` can name a scheme, but there is no setting yet to define it under `components/securitySchemes`.
+- An array in the query is written `ids[]`, since Rails reads one from `ids[]=1&ids[]=2`. Write `ids` in the schema file, as in `params[:ids]`. For an object, add `"style": "deepObject"` to the parameter, so that the document says `filter[name]=a`; the gem doesn't add it.
 
 ### Mountable Engine (development)
 

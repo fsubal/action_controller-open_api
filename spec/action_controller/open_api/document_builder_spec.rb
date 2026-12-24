@@ -357,6 +357,45 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       expect(described_class.new(view_paths: [@tmpdir]).as_json["paths"]["/items/{id}"]["get"]).to eq schema
     end
 
+    it "defines the configured security schemes, with or without schemas" do
+      schemes = { "bearer" => { "type" => "http", "scheme" => "bearer" } }
+      with_rails_routes { get "/items/:id", to: "items#show" }
+      build = -> { described_class.new(view_paths: [@tmpdir], security_schemes: schemes).as_json["components"] }
+
+      expect(build.call).to eq({ "securitySchemes" => schemes })
+
+      create_schema("items/show.schema.json", '{"$defs": {"Id": {"type": "integer"}}}')
+      expect(build.call).to eq({ "schemas" => { "Id" => { "type" => "integer" } }, "securitySchemes" => schemes })
+    end
+
+    describe "query parameters" do
+      let(:array) { { "type" => "array", "items" => { "type" => "integer" } } }
+
+      def name_of(parameter)
+        schema = { "$defs" => { "Ids" => array }, "parameters" => [{ "name" => "ids", "in" => "query" }.merge(parameter)] }
+        create_schema("items/index.schema.json", JSON.generate(schema))
+        with_rails_routes { get "/items", to: "items#index" }
+        described_class.new(view_paths: [@tmpdir]).as_json["paths"]["/items"]["get"]["parameters"][0]["name"]
+      end
+
+      it "have the brackets that Rails reads an array by" do
+        expect(name_of("schema" => array)).to eq "ids[]"
+        expect(name_of("schema" => { "type" => %w[array null] })).to eq "ids[]"
+        expect(name_of("schema" => { "$ref" => "#/$defs/Ids" })).to eq "ids[]"
+        expect(name_of("schema" => { "$ref" => "#/$defs/Own", "$defs" => { "Own" => array } })).to eq "ids[]"
+        expect(name_of("schema" => array, "style" => "form", "explode" => true)).to eq "ids[]"
+      end
+
+      it "keep their name otherwise" do
+        expect(name_of({})).to eq "ids"
+        expect(name_of("schema" => { "type" => "integer" })).to eq "ids"
+        expect(name_of("schema" => { "anyOf" => [array, { "type" => "integer" }] })).to eq "ids"
+        expect(name_of("schema" => array, "explode" => false)).to eq "ids"
+        expect(name_of("schema" => array, "in" => "header")).to eq "ids"
+        expect(name_of("schema" => array, "name" => "ids[]")).to eq "ids[]"
+      end
+    end
+
     describe "routes that OpenAPI has no direct form for" do
       def paths_for(schema = {}, &routes)
         create_schema("items/show.schema.json", JSON.generate(schema))

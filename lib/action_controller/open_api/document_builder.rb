@@ -4,17 +4,18 @@ module ActionController
       OPENAPI_VERSION = "3.1.0"
       METHODS = %w[get put post delete options head patch trace].freeze
 
-      def initialize(view_paths:, info: nil, paths: nil)
+      def initialize(view_paths:, info: nil, security_schemes: nil, paths: nil)
         @view_paths = view_paths
         @info = info || default_info
+        @security_schemes = security_schemes || {}
         @components = ComponentSchemas.new
         @paths = paths || build_paths
       end
 
       def as_json
         doc = { "openapi" => OPENAPI_VERSION, "info" => @info, "paths" => @paths }
-        schemas = @components.to_h
-        doc["components"] = { "schemas" => schemas } if schemas.any?
+        components = { "schemas" => @components.to_h, "securitySchemes" => @security_schemes }.reject { |_, members| members.empty? }
+        doc["components"] = components if components.any?
         doc
       end
 
@@ -67,8 +68,22 @@ module ActionController
         action = "#{controller_path}/#{action_name}"
         @components.add(defs, action)
 
-        operation = @components.rewrite(schema.reject { |key, _| key == "$defs" }, defs, action)
+        operation = schema.reject { |key, _| key == "$defs" }
+        operation["parameters"] = operation["parameters"].map { |p| document_parameter(p, defs) } if operation["parameters"]
+        operation = @components.rewrite(operation, defs, action)
         { "operationId" => "#{controller_path}##{action_name}" }.merge(operation)
+      end
+
+      # Rails reads an array from `ids[]=1&ids[]=2`, which OpenAPI can only say by the
+      # parameter's name. An array written in another style is not one to Rails.
+      def document_parameter(parameter, defs)
+        name = parameter["name"].to_s
+        return parameter unless parameter["in"] == "query" && !name.end_with?("[]")
+        return parameter unless ["form", nil].include?(parameter["style"]) && parameter["explode"] != false
+
+        schema = parameter["schema"]
+        own_defs = schema.is_a?(Hash) ? schema["$defs"] || {} : {}
+        ParameterCoercion.new(defs.merge(own_defs)).array?(schema) ? parameter.merge("name" => "#{name}[]") : parameter
       end
 
       # OpenAPI has no optional segments. `(/:locale)/items` becomes `/items`, or

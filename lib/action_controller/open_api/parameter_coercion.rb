@@ -21,6 +21,11 @@ module ActionController
         end
       end
 
+      # Whether the schema allows nothing but an array, or null.
+      def array?(schema)
+        (types_of(schema, nil) || []) - ["null"] == ["array"]
+      end
+
       private
 
       def coerce_string(value, schema)

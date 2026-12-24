@@ -74,6 +74,7 @@ $defs:
 - **Schemas are OpenAPI 3.1** (JSON Schema 2020-12). Write `type: [string, "null"]`, not `nullable: true`, which is ignored, and `exclusiveMinimum: 0`, not `exclusiveMinimum: true`, which raises an `ArgumentError`.
 - Name the file after the action, with no leading underscore: `show`, not `_show`. The gem ignores `_show.schema.yaml` with a warning.
 - **List `required`.** A property that isn't in it is `T | undefined` in TypeScript, and Rails won't notice when it is missing.
+- Name an array in the query `ids`, not `ids[]`, and send it as `ids[]=1&ids[]=2`. The client and the generated document add the brackets.
 - **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
 - `$ref` reaches only `#/$defs/<name>` in the same file. Schemas can't be shared between files.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans as values, and plain strings as keys.
@@ -132,7 +133,7 @@ A route under an optional segment, such as `scope "(:locale)"`, is skipped with 
 
 ## The documentation page
 
-Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. With both at `/openapi`, the written files hide the engine and go stale: write them only where you deploy. API-only Rails needs nothing more.
+Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. With both at `/openapi`, the written files hide the engine and go stale: write them only where you deploy. API-only Rails needs nothing more. `config.info` and `config.security_schemes` set the document's `info` and `components/securitySchemes`.
 
 - **The visitor's browser loads Redoc 2.5.4 from the jsDelivr CDN**, checked against a hash. Keep this default where the CDN can be reached.
 - Without network access, or where a Content Security Policy blocks jsDelivr, put the file in `public/` and point to it:
