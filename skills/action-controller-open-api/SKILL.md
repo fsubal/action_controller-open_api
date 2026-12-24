@@ -24,26 +24,17 @@ The rest of this file applies to both setups. Look at the project first: `packag
 
 ## Install
 
-**Neither package is published** to RubyGems or npm. `gem "action_controller-open_api"` or `npm install action-controller-open-api` alone fails; check first whether that has changed.
-
-```ruby
-# Gemfile
-gem "action_controller-open_api", github: "fsubal/action_controller-open_api", ref: "<commit>"
-```
-
-npm can't install a subdirectory of a Git repository, so build a tarball and commit it to the project:
-
 ```sh
-git clone https://github.com/fsubal/action_controller-open_api /tmp/acoa
-git -C /tmp/acoa checkout <commit>          # the same commit as the Gemfile
-(cd /tmp/acoa/packages/content-mapper && npm ci && npm pack --pack-destination <project>/vendor/npm)
-npm install ./vendor/npm/action-controller-open-api-0.1.0.tgz
+bundle add action_controller-open_api
+npm install action-controller-open-api
 npm install -D typescript@^7.1.2
 ```
 
-Keep both at the same commit: they read schema files by the same rules. The tarball's version is always `0.0.0`, so after rebuilding it, install it again for the lockfile's integrity hash to change.
+The two have versions of their own. If the npm package can't read the gem's `config/openapi_routes.json`, its error says which to update.
 
-Needs TypeScript 7.1 or later and Node 22.18 or later. If the project uses ESLint or other tools built on TypeScript, read [TypeScript 7 beside older tools](#typescript-7-beside-older-tools) before upgrading.
+The gem needs Ruby 3.1 and Rails 7.0 or later. With Rails before 8.1, `render json:` fails under json 3 (`unknown keyword: quirks_mode`), with this gem or without: add `gem "json", "< 3"`.
+
+The npm package needs TypeScript 7.1 and Node 22.18 or later. If the project uses ESLint or other tools built on TypeScript, read [TypeScript 7 beside older tools](#typescript-7-beside-older-tools) before upgrading.
 
 ## Write a schema
 

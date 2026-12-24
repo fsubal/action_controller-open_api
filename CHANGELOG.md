@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
+The first release. What is changed and fixed is so for those who used the gem from GitHub before it.
+
 ### Added
 - `config.security_schemes` defines the document's `components/securitySchemes`, which an operation's `security` refers to
 - `validate_request_by_openapi_schema!` (for `before_action`) and `validate_response_by_openapi_schema!` (for `after_action`) validate one side only, e.g. only requests in production. `validate_by_openapi_schema!` still does both
 - `skills/action-controller-open-api`: an agent skill for setting up the gem and the TypeScript package in a Rails project
 - `action_controller_openapi:routes` writes each schema file's paths and methods to `config/openapi_routes.json`, so that the TypeScript client can be called as `fromOperation(usersShow)`. `action_controller_openapi:routes:check` fails where that file is out of date
-- `packages/content-mapper`: a TypeScript 7.1 content mapper that types imports of `.schema.yaml`, `.schema.yml` and `.schema.jsonc` files, with a typed `fetch` client (not on npm yet)
+- `packages/content-mapper`: a TypeScript 7.1 content mapper that types imports of `.schema.yaml`, `.schema.yml` and `.schema.jsonc` files, with a typed `fetch` client, on npm as `action-controller-open-api`
 - `.schema.jsonc` schema files (JSON with comments and trailing commas), so TypeScript content mappers such as json-schema-content-mapper can read them; `.schema.json` still takes precedence
 - Initial gem structure
 - Basic Rails integration via Railtie
@@ -51,7 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cached schemas are kept apart by view paths, so a controller that changes its view paths per request no longer gets the schema of another request's view paths
 - `rescue_from ActionController::OpenApi::ResponseValidationError` handlers can `render`. They raised `AbstractController::DoubleRenderError`, which hid the validation errors
 - A request without a Rack input (`rack.input` is nil, as Rack 3 allows) is validated as an empty body. It raised `NoMethodError`
-- The README's installation instructions use the `github:` form, since the gem is not on RubyGems
 - Unquoted response statuses in YAML schemas (`200:`) are now read as `"200"`. They were read as integers, so those responses were never validated; mismatches this hid may now raise `ResponseValidationError`
 - The RSpec matcher `conform_to_openapi_schema` works. It always failed with "uninitialized constant TestHelper". Errors other than a schema mismatch are now raised instead of being reported as a failed match
 - `action_controller/open_api/rspec` also loads `assert_response_conforms_to_openapi_schema`, which was missing from the module it includes in request specs

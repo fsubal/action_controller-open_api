@@ -101,7 +101,6 @@ Not supported: with no build step, nothing turns a `.schema.yaml` into JavaScrip
 A multi-stage build often copies only `package.json` and `app/frontend` into the Node stage. It now also needs:
 
 ```dockerfile
-COPY vendor/npm ./vendor/npm
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json vite.config.ts ./
@@ -110,6 +109,6 @@ COPY app/frontend ./app/frontend
 COPY app/views ./app/views
 ```
 
-- `vendor/npm` must come before `npm ci`, and neither it nor the schema files may be in `.dockerignore`.
+- The schema files may not be in `.dockerignore`.
 - If the build can't find the routes file, a call to `fromOperation(usersShow)` still builds, and throws a `TypeError` in the browser. `tsc` in the same place catches it.
 - CI jobs that run only on frontend changes must also run for `app/views/**/*.schema.*` and `config/openapi_routes.json`.
