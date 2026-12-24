@@ -37,13 +37,11 @@ class ItemsController < ApplicationController
         # ...
     end
 end
-
-class ApplicationController < ActionController::Base
-    include ActionController::OpenApi::ControllerMethods
-end
 ```
 
-URLパラメータやリクエストボディがおかしい場合は bad_request を返し、レスポンスがスキーマにマッチしない場合は500を返します（いずれの場合も独自の例外をraiseするので、ユーザーランドでrescueすることも可能）
+メソッドはすべての controller に自動で追加されるので、`include` は不要です。
+
+URLパラメータやリクエストボディがおかしい場合は `RequestValidationError` を、レスポンスがスキーマにマッチしない場合は `ResponseValidationError` を raise します。rescue しなければ、どちらも Rails が500を返します。リクエストの誤りを400で返すには `rescue_from` を書いてください（例は [README](README.md#4-handle-validation-errors)）。
 
 ### スキーマの書き方
 
@@ -64,7 +62,7 @@ URLパラメータやリクエストボディがおかしい場合は bad_reques
 以下のようにルーティングにマウントすると、ランタイムで `.schema.json` を収集して Redoc をレンダリングします。主にdevelopment用です。
 
 ```ruby
-mount ActionController::OpenApi::DocumentPage, at: "/admin/openapi"
+mount ActionController::OpenApi::DocumentPage::Engine, at: "/admin/openapi"
 ```
 
 ### Rakeタスク

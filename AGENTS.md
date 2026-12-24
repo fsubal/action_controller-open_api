@@ -6,7 +6,7 @@
 
 ## Commands
 
-- `bundle exec rspec` — run all tests (69 specs)
+- `bundle exec rspec` — run all tests
 - `rake dummy:server` — start the dummy Rails app at `test/dummy/`
 - `rake dummy:console` — open a Rails console in the dummy app
 - `rake dummy:rails[routes]` — run arbitrary Rails commands in the dummy app
