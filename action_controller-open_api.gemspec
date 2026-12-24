@@ -10,20 +10,20 @@ Gem::Specification.new do |spec|
   spec.description = "A Rails plugin that generates OpenAPI documentation from schema files placed alongside your views, and validates requests and responses against those schemas at runtime."
   spec.license     = "MIT"
 
-  spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = spec.homepage
   spec.metadata["changelog_uri"] = "#{spec.homepage}/blob/main/CHANGELOG.md"
+  spec.metadata["rubygems_mfa_required"] = "true"
 
   spec.files = Dir.chdir(File.expand_path(__dir__)) do
-    Dir["{lib}/**/*", "MIT-LICENSE", "Rakefile", "README.md"]
+    Dir["{lib}/**/*", "CHANGELOG.md", "MIT-LICENSE", "README.md"]
   end
 
   spec.require_paths = ["lib"]
 
-  spec.required_ruby_version = ">= 2.7.0"
+  spec.required_ruby_version = ">= 3.1"
 
-  spec.add_dependency "railties", ">= 6.0"
-  spec.add_dependency "actionpack", ">= 6.0"
+  spec.add_dependency "railties", ">= 7.0"
+  spec.add_dependency "actionpack", ">= 7.0"
   spec.add_dependency "json_schemer", ">= 2.0"
 
   spec.add_development_dependency "rake"

@@ -37,7 +37,7 @@ npm can't install a subdirectory of a Git repository, so build a tarball and com
 git clone https://github.com/fsubal/action_controller-open_api /tmp/acoa
 git -C /tmp/acoa checkout <commit>          # the same commit as the Gemfile
 (cd /tmp/acoa/packages/content-mapper && npm ci && npm pack --pack-destination <project>/vendor/npm)
-npm install ./vendor/npm/action-controller-open-api-0.0.0.tgz
+npm install ./vendor/npm/action-controller-open-api-0.1.0.tgz
 npm install -D typescript@^7.1.2
 ```
 

@@ -74,9 +74,9 @@ The path and HTTP method are inferred from Rails routes, so schema files only co
 
 ## Dependencies
 
-- **Runtime**: `railties >= 6.0`, `actionpack >= 6.0`, `json_schemer >= 2.0`
+- **Runtime**: `railties >= 7.0`, `actionpack >= 7.0`, `json_schemer >= 2.0`
 - **Dev**: `rake`, `rspec`, `rails`, `puma`
-- **Ruby**: `>= 2.7.0` (gemspec), CI tests 3.1/3.2/3.3
+- **Ruby**: `>= 3.1` (gemspec). CI tests Ruby 3.1 to 3.4 with Rails 7.0 to 8.1; `RAILS_VERSION=7.0 bundle update rails` does so locally
 - **Toolchain**: `mise` with Ruby 3.3
 
 ## Dummy app
