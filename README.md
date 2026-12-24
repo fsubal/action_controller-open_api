@@ -325,12 +325,12 @@ This exposes:
 
 The documentation page loads Redoc's JavaScript in the browser, so it works for both standard and API-only Rails apps. In order of preference:
 
-1. **Keep the default:** Loads Redoc `2.5.4` from the jsDelivr CDN with a pinned Subresource Integrity (SRI) hash. If the CDN ever serves a modified file, the browser refuses to run it.
+1. **Keep the default:** Loads Redoc `3.4.2` from the jsDelivr CDN with a pinned Subresource Integrity (SRI) hash. If the CDN ever serves a modified file, the browser refuses to run it.
 2. **Use a different CDN version (with its hash):** Without `config.redoc_js_integrity`, the browser executes whatever the CDN returns.
 
    ```ruby
    ActionController::OpenApi.configure do |config|
-     config.redoc_js_source = "https://cdn.jsdelivr.net/npm/redoc@2.5.2/bundles/redoc.standalone.js"
+     config.redoc_js_source = "https://cdn.jsdelivr.net/npm/redoc@3.4.1/bundles/redoc.standalone.js"
      config.redoc_js_integrity = "sha384-..."
    end
    ```
@@ -338,22 +338,26 @@ The documentation page loads Redoc's JavaScript in the browser, so it works for 
    Compute the hash from the npm package rather than from the CDN:
 
    ```bash
-   npm pack redoc@2.5.2
-   echo "sha384-$(tar -xzOf redoc-2.5.2.tgz package/bundles/redoc.standalone.js | openssl dgst -sha384 -binary | openssl base64 -A)"
+   npm pack redoc@3.4.1
+   echo "sha384-$(tar -xzOf redoc-3.4.1.tgz package/bundles/redoc.standalone.js | openssl dgst -sha384 -binary | openssl base64 -A)"
    ```
 
 3. **Host the file yourself (no CDN dependency):** Useful in offline environments, behind strict Content Security Policies, or when you do not want visitors contacting a third party. Save the bundle to `public/`:
 
    ```bash
-   npm pack redoc@2.5.4
-   tar -xzOf redoc-2.5.4.tgz package/bundles/redoc.standalone.js > public/redoc.standalone.js
+   npm pack redoc@3.4.2
+   tar -xzOf redoc-3.4.2.tgz package/bundles/redoc.standalone.js > public/redoc.standalone.js
    ```
 
    ```ruby
    config.redoc_js_source = "/redoc.standalone.js"
    ```
 
-An SRI hash or local copy protects against a file being replaced later, not against a compromised Redoc release. Only **Redoc 2** is supported (not Redoc 3), so avoid `latest` URLs. The page also contains an inline `<script>`, which any Content Security Policy must allow.
+   Redoc is an ES module, so another origin (such as an asset host) must send CORS headers. Redoc still loads its logo image from `cdn.redoc.ly`.
+
+An SRI hash or local copy protects against a file being replaced later, not against a compromised Redoc release. Only **Redoc 3** is supported (not Redoc 2), and `latest` URLs may move to a later major version, so use an exact one. The HTML written by `precompile` also contains an inline `<script>`, which any Content Security Policy must allow; the engine's page does not.
+
+Redoc 3 sends anonymous usage data to Redocly by default. Both pages turn this off.
 
 ### Static precompilation (production)
 

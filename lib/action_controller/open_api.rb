@@ -27,10 +27,10 @@ require "action_controller/open_api/railtie" if defined?(Rails::Railtie)
 
 module ActionController
   module OpenApi
-    # An exact version, as the page is written for Redoc 2: version 3 is loaded in
+    # An exact version, as the pages are written for Redoc 3: version 2 is loaded in
     # another way. Change the hash with it (`openssl dgst -sha384 -binary | base64`).
-    REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@2.5.4/bundles/redoc.standalone.js".freeze
-    REDOC_JS_INTEGRITY = "sha384-w447zOpYfw/1Tv/5AK9NfHTlQIqE3RVR6KY62jCyy9zNDgO64cMwGGP1Fj0zJVf5".freeze
+    REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@3.4.2/bundles/redoc.standalone.js".freeze
+    REDOC_JS_INTEGRITY = "sha384-1KVnbECiaS0hgly5W5c0WSz8Lhq3/yfC25R+7iZeq6PMvSFVubjVkWUwkvkYGMzZ".freeze
 
     class Configuration
       attr_accessor :info, :security_schemes, :redoc_js_source
@@ -48,12 +48,12 @@ module ActionController
         @redoc_js_integrity || (REDOC_JS_INTEGRITY if redoc_js_source == REDOC_JS_URL)
       end
 
-      # The `<script>` that loads Redoc.
+      # The `<script>` that loads Redoc, which is an ES module.
       def redoc_script_tag
         src = ERB::Util.html_escape(redoc_js_source)
-        return %(<script src="#{src}"></script>) unless redoc_js_integrity
+        return %(<script type="module" id="redoc-js" src="#{src}"></script>) unless redoc_js_integrity
 
-        %(<script src="#{src}" integrity="#{ERB::Util.html_escape(redoc_js_integrity)}" crossorigin="anonymous"></script>)
+        %(<script type="module" id="redoc-js" src="#{src}" integrity="#{ERB::Util.html_escape(redoc_js_integrity)}" crossorigin="anonymous"></script>)
       end
     end
 
