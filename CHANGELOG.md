@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `config.security_schemes` defines the document's `components/securitySchemes`, which an operation's `security` refers to
 - `validate_request_by_openapi_schema!` (for `before_action`) and `validate_response_by_openapi_schema!` (for `after_action`) validate one side only, e.g. only requests in production. `validate_by_openapi_schema!` still does both
 - `skills/action-controller-open-api`: an agent skill for setting up the gem and the TypeScript package in a Rails project
 - `action_controller_openapi:routes` writes each schema file's path and method to `config/openapi_routes.json`, so that the TypeScript client can be called as `fromOperation(usersShow)` (prototype)
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The document page and `precompile`'s HTML load Redoc 2.5.4 from the jsDelivr CDN, with an integrity hash. `config.redoc_js_source` takes a URL or path, and `config.redoc_js_integrity` its hash; `:vendored` and `:cdn` are gone, as is the copy of Redoc in the gem. `:cdn` had stopped working, since it loaded the latest Redoc, now 3
 
 ### Fixed
+- An array in the query is `ids[]` in the document, as Rails reads it. It was `ids`, so a request sent as documented gave the action one string
 - The README's `rescue_from` example no longer sends the refused values and the whole schema to the client
 - The TypeScript package resolves a `$ref` with percent-encoded characters, such as `#/$defs/My%20Item`, as the gem does
 - The OpenAPI document keeps every field of an operation, such as `deprecated`, `security` and `operationId`. Only seven were copied

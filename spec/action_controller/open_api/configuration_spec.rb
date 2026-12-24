@@ -14,6 +14,12 @@ RSpec.describe ActionController::OpenApi::Configuration do
     end
   end
 
+  describe "#security_schemes" do
+    it "defaults to nil" do
+      expect(described_class.new.security_schemes).to be_nil
+    end
+  end
+
   describe "#redoc_js_source" do
     it "defaults to an exact version" do
       expect(described_class.new.redoc_js_source).to match(%r{/redoc@2\.\d+\.\d+/})

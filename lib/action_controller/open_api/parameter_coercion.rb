@@ -21,6 +21,11 @@ module ActionController
         end
       end
 
+      # Whether the schema allows nothing but an array, or null.
+      def array?(schema)
+        (types_of(schema, nil) || []) - ["null"] == ["array"]
+      end
+
       private
 
       def coerce_string(value, schema)
@@ -60,18 +65,20 @@ module ActionController
       end
 
       # The types of `const` and `enum`. A string there allows only itself, so it
-      # doesn't keep another value from being converted.
+      # doesn't keep another value from being converted. Without a value, all count.
       def literal_types(schema, value)
         return unless schema.key?("const") || schema["enum"]
 
         literals = schema.key?("const") ? [schema["const"]] : schema["enum"]
         literals.flat_map do |literal|
           case literal
-          when String then literal == value ? ["string"] : []
+          when String then value.nil? || literal == value ? ["string"] : []
           when Integer then %w[integer number]
           when Numeric then ["number"]
           when true, false then ["boolean"]
-          else []
+          when Array then ["array"]
+          when Hash then ["object"]
+          else ["null"]
           end
         end.uniq
       end
