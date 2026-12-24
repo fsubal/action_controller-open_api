@@ -166,7 +166,7 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
           headers: {}, cookie_jar: {}, body: body_io
         )
         controller.response = double("response",
-          status: 200, body: '{"bad": "data"}'
+          status: 200, body: '{"bad": "data"}', committed?: true
         )
 
         yielded = false
@@ -176,6 +176,70 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
 
         expect(yielded).to be true
       end
+    end
+  end
+
+  describe "rescuing ResponseValidationError in a real controller" do
+    let(:rails_controller_class) do
+      Class.new(ActionController::Base) do
+        include ActionController::OpenApi::ControllerMethods
+
+        def self.name
+          "ItemsController"
+        end
+
+        around_action :validate_by_openapi_schema!
+
+        def show
+          render json: { bad: "data" }, status: :ok, location: "http://example.com/items/1"
+        end
+      end
+    end
+
+    before do
+      allow(resolver).to receive(:resolve).and_return(schema.except("parameters"))
+      rails_controller_class._openapi_schema_resolver = resolver
+    end
+
+    def get_show
+      env = Rack::MockRequest.env_for("/items/1")
+      status, headers, body = rails_controller_class.action(:show).call(env)
+      content = +""
+      body.each { |part| content << part }
+      [status, headers, content]
+    end
+
+    it "lets the handler render" do
+      rails_controller_class.rescue_from(ActionController::OpenApi::ResponseValidationError) do |e|
+        render json: { errors: e.validation_errors.map { |error| error["error"] } }, status: :bad_gateway
+      end
+
+      status, headers, body = get_show
+
+      expect(status).to eq 502
+      expect(JSON.parse(body)["errors"].join).to include("id")
+      expect(headers.keys.map(&:downcase)).not_to include("location")
+    end
+
+    it "does not keep the Content-Type or status of the discarded response" do
+      rails_controller_class.rescue_from(ActionController::OpenApi::ResponseValidationError) do |e|
+        render plain: e.message
+      end
+
+      status, headers, body = get_show
+
+      expect(status).to eq 500
+      expect(headers.find { |k, _| k.casecmp?("content-type") }.last).to start_with("text/plain")
+      expect(body).to start_with("Response validation failed")
+    end
+
+    it "sends an empty 500 when the handler does not render" do
+      rails_controller_class.rescue_from(ActionController::OpenApi::ResponseValidationError) { |_e| nil }
+
+      status, _headers, body = get_show
+
+      expect(status).to eq 500
+      expect(body).to eq ""
     end
   end
 end

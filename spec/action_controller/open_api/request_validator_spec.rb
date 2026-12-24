@@ -102,6 +102,21 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
   end
 
   describe "request body validation" do
+    context "when the Rack input is nil" do
+      def schema_requiring(*names)
+        { "requestBody" => { "content" => { "application/json" => { "schema" => { "type" => "object", "required" => names } } } } }
+      end
+
+      let(:request) { mock_request.tap { |req| allow(req).to receive(:body).and_return(nil) } }
+
+      it "validates it as an empty body" do
+        expect { described_class.new(schema_requiring).validate!(request) }.not_to raise_error
+        expect { described_class.new(schema_requiring("name")).validate!(request) }.to raise_error(
+          ActionController::OpenApi::RequestValidationError, /name/
+        )
+      end
+    end
+
     it "passes when body matches schema" do
       schema = {
         "requestBody" => {

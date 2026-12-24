@@ -1,17 +1,27 @@
 module ActionController
   module OpenApi
     class SchemaResolver
-      def initialize
-        @cache = {}
+      # With `cache: false`, schema files are read again on every call, so that
+      # edited, added and removed files take effect without a restart.
+      def initialize(cache: true)
+        @cache = cache ? {} : nil
       end
 
       def resolve(controller_path, action_name, view_paths)
-        cache_key = "#{controller_path}##{action_name}"
+        return load(controller_path, action_name, view_paths) unless @cache
+
+        # View paths can differ per request (e.g. `prepend_view_path` in a before_action).
+        cache_key = [controller_path, action_name, Array(view_paths).map(&:to_s)]
         return @cache[cache_key] if @cache.key?(cache_key)
 
-        finder = SchemaFinder.new(view_paths)
-        path = finder.find(controller_path, action_name)
-        @cache[cache_key] = path ? SchemaFile.parse(path) : nil
+        @cache[cache_key] = load(controller_path, action_name, view_paths)
+      end
+
+      private
+
+      def load(controller_path, action_name, view_paths)
+        path = SchemaFinder.new(view_paths).find(controller_path, action_name)
+        path ? SchemaFile.parse(path) : nil
       end
     end
   end

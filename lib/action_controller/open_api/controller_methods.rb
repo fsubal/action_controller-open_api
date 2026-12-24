@@ -12,7 +12,30 @@ module ActionController
       def validate_by_openapi_schema!
         RequestValidator.new(openapi_schema).validate!(request) if openapi_schema
         yield
-        ResponseValidator.new(openapi_schema).validate!(response) if openapi_schema
+        validate_response_by_openapi_schema! if openapi_schema
+      end
+
+      def validate_response_by_openapi_schema!
+        ResponseValidator.new(openapi_schema).validate!(response)
+      rescue ResponseValidationError
+        discard_rendered_response
+        raise
+      end
+
+      # The action has already rendered, so a `rescue_from` handler could not
+      # render without this. The status becomes 500 so that a handler that
+      # renders nothing does not turn the failure into an empty success.
+      def discard_rendered_response
+        return if response.committed?
+
+        response.reset_body!
+        # `self.response_body = nil` resets only the response, not this, which
+        # is what `render` checks.
+        @_response_body = nil
+        response.status = 500
+        # `render` keeps a Content-Type that is already set.
+        response.headers.delete("Content-Type")
+        response.headers.delete("Location")
       end
 
       def openapi_schema

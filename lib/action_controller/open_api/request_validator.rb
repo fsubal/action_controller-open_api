@@ -101,8 +101,9 @@ module ActionController
       end
 
       def validate_json_body(request, json_schema)
-        raw = request.body.read
-        request.body.rewind
+        # Rack 3 allows `rack.input` to be nil when there is no body.
+        raw = request.body&.read.to_s
+        request.body&.rewind
         body = JSON.parse(raw.empty? ? "{}" : raw)
         validate_with_json_schemer(body, json_schema)
       rescue JSON::ParserError => e

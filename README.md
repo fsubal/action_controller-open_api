@@ -4,10 +4,10 @@ A Rails plugin that generates OpenAPI documentation from schema files placed alo
 
 ## Installation
 
-Add this line to your application's Gemfile:
+The gem is not on RubyGems yet. Add this line to your application's Gemfile to install it from GitHub:
 
 ```ruby
-gem 'action_controller-open_api'
+gem 'action_controller-open_api', github: 'fsubal/action_controller-open_api'
 ```
 
 And then execute:
@@ -130,6 +130,8 @@ class ItemsController < ApplicationController
 end
 ```
 
+Where code reloading is enabled (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), schema files are read on every request, so edits take effect without restarting the server. Otherwise each schema is read once and cached until the process restarts.
+
 ### 3. Use `openapi_params` for strong parameters
 
 `openapi_params` is available in every controller action. It derives a `params.permit(...)` call directly from the schema's `requestBody` properties and `query` parameters — no manual permit list needed:
@@ -167,6 +169,8 @@ class ApplicationController < ActionController::Base
   end
 end
 ```
+
+When response validation fails, the response that the action rendered is discarded before the error is raised: its body, `Content-Type` and `Location` are cleared and the status is set to 500. That is what lets the handler above call `render`. A handler that renders nothing (e.g. one that only logs) therefore sends an empty 500 response, not the original one. A response that is already being streamed (`ActionController::Live`) is left as it is.
 
 ### 3. Configure
 
