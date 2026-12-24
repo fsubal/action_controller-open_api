@@ -48,7 +48,7 @@ import usersShow from "@acme/api-schemas/app/views/users/show.schema.yaml";
 - Add no `exports` field, or make sure it lets these paths through.
 - Schemas describe internals: publish to a private registry, and look at `npm pack --dry-run` first.
 - If the Rails root already has a `package.json` for something else, copy the two paths into a staging directory and publish that.
-- In the publishing job, write the routes and check them with `git diff --exit-code` first, or a stale path goes out in the package.
+- In the publishing job, run `bin/rails action_controller_openapi:routes:check` first, or a stale path goes out in the package.
 - The version is a contract. Removing a response property or adding a required parameter is a major change. Deploy an addition on the API before the frontend that uses it; for a removal, the frontend first.
 
 A Git submodule, or a script that copies the files at a pinned commit, works too and needs no registry. Put them under one directory (`api/app/views/…`, `api/config/…`) so the layout holds. A submodule brings the whole Rails repository, and every CI and hosting clone must fetch it.

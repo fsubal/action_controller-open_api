@@ -27,6 +27,9 @@ jobs:
       - name: Run tests
         run: bundle exec rspec
 
+      - name: Check the dummy app's routes file
+        run: bundle exec rake "dummy:rails[action_controller_openapi:routes:check]"
+
       - name: Run RuboCop
         run: bundle exec rubocop --no-color lib spec
         if: matrix.ruby-version == '3.3'

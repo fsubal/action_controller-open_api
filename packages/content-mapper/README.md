@@ -44,8 +44,10 @@ export const getUserById = fromOperation(usersShow); // GET /users/{id}
 Commit the file, and run the task again when you change a route or add, rename or remove a schema file. To have CI notice when that was forgotten:
 
 ```sh
-bin/rails action_controller_openapi:routes && git diff --exit-code config/openapi_routes.json
+bin/rails action_controller_openapi:routes:check
 ```
+
+It writes nothing, names what differs and fails. A route that the task skips is a warning here too, not a failure.
 
 - An operation the file lacks is a type error (`Property 'route' is missing`), as is a route whose `{names}` aren't the schema's path parameters. The three-argument form still works, and ignores the file.
 - Of an action's several routes, the one whose `{names}` are the schema's path parameters is taken: `/items` rather than `/users/{user_id}/items` for a schema without `user_id`. Where more than one fits, such as `/items` and `/v2/items`, the operation alone is a type error that names them, and you write the path and method. `PUT` is left out where `PATCH` has the same path, as `resources` makes both.

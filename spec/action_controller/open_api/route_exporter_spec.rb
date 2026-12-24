@@ -83,6 +83,41 @@ RSpec.describe ActionController::OpenApi::RouteExporter do
     )
   end
 
+  describe "#differences" do
+    let(:exporter) do
+      create_schemas("app/views/items/index.schema.yaml", "app/views/items/show.schema.yaml")
+      export { resources :items }
+    end
+
+    it "is empty for the file as it is written, however it is formatted" do
+      expect(exporter.differences(exporter.to_json)).to eq []
+      expect(exporter.differences(JSON.generate(exporter.as_json))).to eq []
+    end
+
+    it "names each schema file whose routes changed, were added or are gone" do
+      file = {
+        "version" => 1,
+        "routes" => {
+          "app/views/items/gone.schema.yaml" => [{ "path" => "/gone", "method" => "GET" }],
+          "app/views/items/show.schema.yaml" => [{ "path" => "/things/{id}", "method" => "GET" }]
+        }
+      }
+
+      expect(exporter.differences(JSON.generate(file))).to eq [
+        "app/views/items/gone.schema.yaml: GET /gone in the file, no route in the application",
+        "app/views/items/index.schema.yaml: no route in the file, GET /items in the application",
+        "app/views/items/show.schema.yaml: GET /things/{id} in the file, GET /items/{id} in the application"
+      ]
+    end
+
+    it "tells of a missing file, and of one it cannot read" do
+      expect(exporter.differences(nil)).to eq ["it does not exist"]
+      ["<<<<<<< HEAD", "[]", "{}", '{ "version": 2, "routes": {} }'].each do |text|
+        expect(exporter.differences(text)).to eq ["it is not a routes file of version 1"]
+      end
+    end
+  end
+
   it "leaves out view paths outside the root" do
     create_schemas("../engine/app/views/items/show.schema.yaml")
     exporter = export(view_paths: [@root.join("../engine/app/views").expand_path]) { resources :items }
