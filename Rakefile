@@ -1,6 +1,9 @@
 require "bundler/gem_tasks"
 require "rspec/core/rake_task"
 
+# The npm package has versions, and so tags, of its own.
+Bundler::GemHelper.tag_prefix = "gem-"
+
 RSpec::Core::RakeTask.new(:spec)
 
 task default: :spec

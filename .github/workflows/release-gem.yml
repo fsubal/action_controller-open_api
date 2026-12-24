@@ -1,0 +1,46 @@
+# Publishes the gem when a `gem-v*` tag is pushed. See RELEASING.md.
+name: Release gem
+
+on:
+  push:
+    tags: ["gem-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # RubyGems trusts this workflow by it, so there is no API key.
+
+    # Pinned, and without a cache, since what runs here can publish.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3"
+
+      - name: Check that the tag is the gem's version, on main
+        run: |
+          version=$(ruby -r ./lib/action_controller/open_api/version -e 'puts ActionController::OpenApi::VERSION')
+          if [ "$GITHUB_REF_NAME" != "gem-v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, and the gem's version is $version"
+            exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tag is not on main"; exit 1; }
+
+      - run: bundle install
+
+      # Runs `rake release`, which pushes no tag where the version's own exists.
+      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0

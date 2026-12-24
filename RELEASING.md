@@ -1,0 +1,45 @@
+# Releasing
+
+The gem and the npm package have versions of their own. Pushing a tag tests the commit and publishes one of them:
+
+| | Version | Tag | Workflow |
+|---|---|---|---|
+| Gem | `lib/action_controller/open_api/version.rb` | `gem-v0.1.0` | `release-gem.yml` |
+| npm package | `packages/content-mapper/package.json` | `npm-v0.1.0` | `release-npm.yml` |
+
+Both use trusted publishing, so the repository holds no API key or token. A published version can't be replaced, only yanked or deprecated.
+
+## Each release
+
+1. In a pull request, raise the version and, for the gem, name it in `CHANGELOG.md`. For the npm package:
+
+   ```sh
+   cd packages/content-mapper
+   npm version <version> --no-git-tag-version
+   npm install --package-lock-only --prefix example
+   ```
+
+2. Once it is merged, tag that commit of `main`:
+
+   ```sh
+   git fetch origin && git tag gem-v<version> origin/main && git push origin gem-v<version>
+   ```
+
+3. Approve the `release` environment on the workflow's page, if it asks for that.
+
+The workflow stops before publishing if a test fails, or if the tag isn't the version or isn't on `main`.
+
+## Once, before the first release
+
+**GitHub:** create an environment named `release` (Settings → Environments) and add yourself as a required reviewer. Without one, a pushed tag publishes with no further question.
+
+**RubyGems:** add a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) for the gem `action_controller-open_api`: repository `fsubal/action_controller-open_api`, workflow `release-gem.yml`, environment `release`. The first tag then creates the gem.
+
+**npm:** a trusted publisher is set in the settings of a package that exists, so publish the first version by hand:
+
+```sh
+cd packages/content-mapper
+npm ci && npm login && npm publish
+```
+
+Push no `npm-v` tag for that version: its workflow would fail, as the version is taken. Before the second release, add a [trusted publisher](https://docs.npmjs.com/trusted-publishers) for GitHub Actions in the package's settings, with the same repository, workflow `release-npm.yml` and environment `release`, and allow `npm publish`. Do it shortly before that release: npm drops one that hasn't published within 2 days.
