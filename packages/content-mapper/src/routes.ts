@@ -1,4 +1,4 @@
-// The routes `bin/rails action_controller_openapi:routes` writes: the path and method of each schema
+// The routes `bin/rails action_controller_openapi:routes` writes: the paths and methods of each schema
 // file, by its path from the Rails root. Every host gives a mapper a file's path and no options, so
 // the routes are found from there: in the nearest directory above with a `config/openapi_routes.json`.
 import { readFileSync } from "node:fs";
@@ -19,12 +19,17 @@ export function routesFiles(directory: string): { paths: string[]; text: string 
   }
 }
 
-/** The route of a schema file, or undefined where none is written. Throws on a routes file it cannot read. */
+const VERSION = 1;
+
+/** The first route of a schema file, or undefined where none is written. Throws on a routes file it cannot read. */
 export function routeOf(file: string): Route | undefined {
   const { paths, text } = routesFiles(dirname(file));
   if (text === undefined) return undefined;
   const path = paths.at(-1)!;
-  const route = parse(path, text)[relative(dirname(dirname(path)), file).split(sep).join("/")];
+  const routes = parse(path, text)[relative(dirname(dirname(path)), file).split(sep).join("/")];
+  if (routes === undefined) return undefined;
+  if (!Array.isArray(routes)) throw unreadable(path);
+  const route: unknown = routes[0];
   if (route === undefined) return undefined;
   if (!isObject(route) || typeof route.path !== "string" || !METHODS.has(route.method)) throw unreadable(path);
   return { path: route.path, method: route.method as Method };
@@ -38,11 +43,16 @@ const unreadable = (path: string) => new Error(`${path} is not a routes file. Wr
 let last: { text: string; routes: Record<string, unknown> } | undefined;
 function parse(path: string, text: string): Record<string, unknown> {
   if (last?.text === text) return last.routes;
-  let routes: unknown;
+  let file: unknown;
   try {
-    routes = JSON.parse(text);
+    file = JSON.parse(text);
   } catch {}
-  if (!isObject(routes)) throw unreadable(path);
+  if (!isObject(file)) throw unreadable(path);
+  const { version, routes } = file;
+  if (typeof version === "number" && version !== VERSION) {
+    throw new Error(`${path} has version ${version}, and this action-controller-open-api reads version ${VERSION}. Update the older of the npm package and the gem, then run \`bin/rails action_controller_openapi:routes\`.`);
+  }
+  if (version !== VERSION || !isObject(routes)) throw unreadable(path);
   last = { text, routes };
   return routes;
 }

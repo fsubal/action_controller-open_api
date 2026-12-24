@@ -12,7 +12,7 @@ import { routeOf } from "../src/routes.ts";
 import vite from "../src/vite.ts";
 
 const show = "app/views/users/show.schema.yaml";
-const routes = (path: string) => JSON.stringify({ [show]: { path, method: "GET" } });
+const routes = (...paths: string[]) => JSON.stringify({ version: 1, routes: { [show]: paths.map((path) => ({ path, method: "GET" })) } });
 
 type ViteServer = { transformRequest(url: string): Promise<{ code: string } | null>; close(): Promise<void> };
 
@@ -46,9 +46,26 @@ test("the module has the route where there is one, and is the same as before whe
   assert.match(code(), /^const operation = \{"route":\{"path":"\/users\/\{id\}","method":"GET"\},/m);
 });
 
+test("the first of several routes is taken, and keys not known are ignored", (t) => {
+  const { root, write } = project(t, { "config/openapi_routes.json": routes("/users/{id}", "/teams/{team_id}/users/{id}") });
+  assert.equal(routeOf(join(root, show))?.path, "/users/{id}");
+  write("config/openapi_routes.json", JSON.stringify({ version: 1, later: true, routes: { [show]: [{ path: "/a", method: "GET", name: "a" }] } }));
+  assert.deepEqual(routeOf(join(root, show)), { path: "/a", method: "GET" });
+  write("config/openapi_routes.json", routes());
+  assert.equal(routeOf(join(root, show)), undefined);
+});
+
+test("a routes file of another version is a problem that says what to update", (t) => {
+  const { root } = project(t, { "config/openapi_routes.json": JSON.stringify({ version: 2, routes: {} }) });
+  const { diagnostics } = mapper.transform("responses: {}", join(root, show)) as Result;
+  assert.match(diagnostics![0]!.message, /has version 2, .* reads version 1\. Update/);
+});
+
 test("a routes file that cannot be read is a problem, not a missing route", (t) => {
   const { root, write } = project(t, {});
-  for (const text of ["<<<<<<< HEAD", "[]", JSON.stringify({ [show]: { path: "/", method: "get" } })]) {
+  const route = { path: "/", method: "GET" };
+  // The last is the format before there were versions.
+  for (const text of ["<<<<<<< HEAD", "[]", '{ "version": 1 }', JSON.stringify({ version: 1, routes: { [show]: route } }), JSON.stringify({ version: 1, routes: { [show]: [{ ...route, method: "get" }] } }), JSON.stringify({ [show]: route })]) {
     write("config/openapi_routes.json", text);
     const { diagnostics } = mapper.transform("responses: {}", join(root, show)) as Result;
     assert.match(diagnostics![0]!.message, /openapi_routes\.json is not a routes file/);

@@ -1,6 +1,11 @@
 {
-  "app/views/users/show.schema.yaml": {
-    "path": "/users/{id}",
-    "method": "GET"
+  "version": 1,
+  "routes": {
+    "app/views/users/show.schema.yaml": [
+      {
+        "path": "/users/{id}",
+        "method": "GET"
+      }
+    ]
   }
 }
