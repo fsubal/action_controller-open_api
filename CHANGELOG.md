@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `config.security_schemes` defines the document's `components/securitySchemes`, which an operation's `security` refers to
 - `validate_request_by_openapi_schema!` (for `before_action`) and `validate_response_by_openapi_schema!` (for `after_action`) validate one side only, e.g. only requests in production. `validate_by_openapi_schema!` still does both
 - `skills/action-controller-open-api`: an agent skill for setting up the gem and the TypeScript package in a Rails project
-- `action_controller_openapi:routes` writes each schema file's paths and methods to `config/openapi_routes.json`, so that the TypeScript client can be called as `fromOperation(usersShow)` (prototype). `action_controller_openapi:routes:check` fails where that file is out of date
+- `action_controller_openapi:routes` writes each schema file's paths and methods to `config/openapi_routes.json`, so that the TypeScript client can be called as `fromOperation(usersShow)`. `action_controller_openapi:routes:check` fails where that file is out of date
 - `packages/content-mapper`: a TypeScript 7.1 content mapper that types imports of `.schema.yaml`, `.schema.yml` and `.schema.jsonc` files, with a typed `fetch` client (not on npm yet)
 - `.schema.jsonc` schema files (JSON with comments and trailing commas), so TypeScript content mappers such as json-schema-content-mapper can read them; `.schema.json` still takes precedence
 - Initial gem structure

@@ -29,7 +29,7 @@ A schema file doesn't know its path or method, so you write them, or [take them 
 
 ## Paths and methods from the routes
 
-This part is a prototype. The gem can write the paths and methods of every schema file to `config/openapi_routes.json`:
+The gem can write the paths and methods of every schema file to `config/openapi_routes.json`:
 
 ```sh
 bin/rails action_controller_openapi:routes
@@ -52,6 +52,8 @@ It writes nothing, names what differs and fails. A route that the task skips is 
 - An operation the file lacks is a type error (`Property 'route' is missing`), as is a route whose `{names}` aren't the schema's path parameters. The three-argument form still works, and ignores the file.
 - Of an action's several routes, the one whose `{names}` are the schema's path parameters is taken: `/items` rather than `/users/{user_id}/items` for a schema without `user_id`. Where more than one fits, such as `/items` and `/v2/items`, the operation alone is a type error that names them, and you write the path and method. `PUT` is left out where `PATCH` has the same path, as `resources` makes both.
 - The task skips, with a warning, an action with no route, a route with an optional or glob segment, and one without a method, as `via: :all` makes.
+- Only the application's own routes are read. An action that is routed inside a mounted engine is skipped as one with no route. For it, write the path, with the engine's mount point, and the method.
+- A route's constraints are not in the file. For one with `subdomain: "api"`, make a client with that `baseUrl`.
 - The file is looked for in each directory above the schema file, nearest first. `usersShow.route` has what was found, or `usersShow.candidates` where several routes fit.
 - An editor and `tsc --watch` follow the file when it is in, or above, the directory of the tsconfig, as do Vite, Vitest and webpack wherever it is. Restart the others when they are watching.
 - `tsc --watch` ignores a `config` directory near the filesystem's root, such as `/app/config` in a container, unless the tsconfig's `include` covers it. Restart it there.
