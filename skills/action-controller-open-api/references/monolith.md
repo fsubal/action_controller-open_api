@@ -17,15 +17,27 @@ export const { fromOperation } = createClient({
 
 - No `baseUrl`: requests go to the same origin, with the session cookie.
 - Keep `headers` a function. A token read once goes stale when Turbo replaces the page or the session is reset, and Rails answers 422.
-- The client sends `Accept: application/json` where the schema has a JSON response, so one action can serve both with `respond_to`. The schema describes the JSON only.
-- **Where actions serve HTML too, validate JSON requests only.** The gem parses every response whose status has an `application/json` schema, so an HTML page raises `ResponseValidationError`. Add the format to the condition in SKILL.md:
-
-  ```ruby
-  around_action :validate_by_openapi_schema!, if: -> { Rails.env.local? && request.format.json? }
-  ```
-
+- The client sends `Accept: application/json` where the schema has a JSON response, so one action can serve both with `respond_to`. The schema describes the JSON only; see [below](#actions-that-also-serve-html).
 - If a `before_action` redirects to a sign-in page, `fetch` follows it and gets HTML with status 200, and parsing the JSON fails. Answer JSON requests with a 401, and declare it.
 - If the app is mounted under a prefix (`relative_url_root`), the routes file doesn't have it: pass it as `baseUrl`.
+
+## Actions that also serve HTML
+
+`validate_by_openapi_schema!` checks JSON against the `application/json` schema. For anything else:
+
+- **HTML responses** pass when the client asked for HTML, as a browser does. HTML in reply to `Accept: application/json` or `*/*` (the default of `fetch` and curl) raises, since the action may be returning it by mistake.
+- **HTML form posts** raise `RequestValidationError` unless the schema declares them. Declare the type the form sends; `multipart/form-data` may have a schema of its own, which is then checked. The client goes on sending JSON.
+
+  ```yaml
+  requestBody:
+    content:
+      application/json:
+        schema: { $ref: "#/$defs/UserParams" }
+      application/x-www-form-urlencoded: {}
+  ```
+
+- **`conform_to_openapi_schema`** ignores what was requested and fails on any undeclared type, so use it on the JSON response: `get "/users/1", as: :json`, or an `Accept` header.
+- Don't declare `text/html` in a response only to silence an error: `data` in TypeScript then becomes a union with `Blob`.
 
 ## vite_ruby
 
