@@ -31,9 +31,8 @@ module ActionController
         content = responses[key] && responses[key]["content"]
         return unless content
 
-        json_schema = content.dig("application/json", "schema")
+        json_schema = json_schema_for(content, response.media_type)
         return unless json_schema
-        return if MediaType.declared_besides_json?(content, response.media_type)
 
         body = begin
           JSON.parse(response.body)
@@ -46,6 +45,15 @@ module ActionController
       end
 
       private
+
+      # The schema to validate the body with as JSON. nil if the media type is
+      # declared as something else.
+      def json_schema_for(content, media_type)
+        declared = MediaType.declared(content, media_type)
+        return MediaType.json_schema(content) unless declared
+
+        MediaType.schema_of(content, declared) if MediaType.json?(media_type)
+      end
 
       # `*/*` is not a request for any type in particular. It is what `fetch`
       # sends by default, so HTML in reply to it is still reported.

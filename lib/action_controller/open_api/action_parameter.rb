@@ -3,9 +3,11 @@ module ActionController
     # Derives a Rails strong-parameters permit list from an OpenAPI schema.
     # Used by ControllerMethods#openapi_params.
     class ActionParameter
-      def initialize(schema, defs: {})
+      # `media_type` is the request's, which decides between several body schemas.
+      def initialize(schema, defs: {}, media_type: nil)
         @schema = schema
-        @defs = defs
+        @media_type = media_type
+        @applicable = ApplicableSchemas.new(defs)
       end
 
       # Returns an array suitable for ActionController::Parameters#permit.
@@ -20,12 +22,12 @@ module ActionController
 
       def permit_list_from_request_body
         content = @schema.dig("requestBody", "content") || {}
-        body_schema = content.dig("application/json", "schema") ||
-                      content.dig("multipart/form-data", "schema")
-        return [] unless body_schema
+        declared = MediaType.declared(content, @media_type)
+        body_schema = (declared && MediaType.schema_of(content, declared)) ||
+                      MediaType.json_schema(content) ||
+                      MediaType.form_schema(content)
 
-        resolved = resolve_ref(body_schema)
-        properties_to_permit_list(resolved["properties"] || {})
+        properties_to_permit_list(@applicable.of(body_schema))
       end
 
       # Path parameters are left out: they name the record or its parent, and
@@ -33,55 +35,46 @@ module ActionController
       def permit_list_from_query_parameters
         Array(@schema["parameters"])
           .select { |p| p["in"] == "query" }
-          .map { |p| p["name"].to_sym }
+          .flat_map { |p| schema_to_permit(p["name"].to_sym, @applicable.of(p["schema"])) }
       end
 
-      # Converts a JSON Schema `properties` hash into a Rails permit list.
+      # Converts the `properties` of schemas that all apply to one object.
       #
-      # Scalars  → :key
-      # Arrays   → { key: [] }          (array of scalars)
-      #            { key: [nested...] }  (array of objects)
-      # Objects  → { key: [nested...] }
-      def properties_to_permit_list(properties)
-        properties.flat_map do |name, prop_schema|
-          resolved = resolve_ref(prop_schema)
-          key = name.to_sym
-          schema_to_permit(key, resolved)
+      # Scalars           → :key
+      # Arrays            → { key: [] }          (array of scalars)
+      #                     { key: [nested...] }  (array of objects)
+      # Objects           → { key: [nested...] }
+      # Free-form objects → { key: {} }
+      #
+      # An array or object that may also be null or a scalar is listed as :key too,
+      # without which `permit` drops the null.
+      def properties_to_permit_list(schemas)
+        names = schemas.flat_map { |schema| (schema["properties"] || {}).keys }.uniq
+        names.flat_map do |name|
+          schema_to_permit(name.to_sym, schemas.flat_map { |schema| @applicable.of(schema.dig("properties", name)) })
         end
       end
 
-      def schema_to_permit(key, resolved)
-        # Nullable types are expressed as `"type": ["object", "null"]` — the
-        # non-null type decides the permit shape.
-        types = Array(resolved["type"])
+      def schema_to_permit(key, schemas)
+        types = schemas.flat_map { |schema| Array(schema["type"]) }
 
-        if types.include?("object")
-          nested = properties_to_permit_list(resolved["properties"] || {})
-          [{ key => nested }]
+        if types.include?("object") || schemas.any? { |schema| schema["properties"] }
+          filter = object_filter(schemas)
         elsif types.include?("array")
-          items = resolved["items"]
-          if items
-            resolved_items = resolve_ref(items)
-            if Array(resolved_items["type"]).include?("object")
-              nested = properties_to_permit_list(resolved_items["properties"] || {})
-              [{ key => nested }]
-            else
-              [{ key => [] }]
-            end
-          else
-            [{ key => [] }]
-          end
+          filter = properties_to_permit_list(schemas.flat_map { |schema| @applicable.of(schema["items"]) })
         else
-          [key]
+          return [key]
         end
+
+        (types - %w[object array]).any? ? [key, { key => filter }] : [{ key => filter }]
       end
 
-      def resolve_ref(schema)
-        ref = schema["$ref"]
-        return schema unless ref&.start_with?("#/$defs/")
+      def object_filter(schemas)
+        additional = schemas.map { |schema| schema["additionalProperties"] }.compact
+        properties = properties_to_permit_list(schemas)
+        return {} if additional.any? || (properties.empty? && additional.empty?)
 
-        name = ref.delete_prefix("#/$defs/")
-        @defs[name] || schema
+        properties
       end
     end
   end

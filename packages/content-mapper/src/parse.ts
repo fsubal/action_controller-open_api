@@ -40,6 +40,10 @@ function parseYaml(source: string): SchemaFile {
   const diagnostics: Diagnostic[] = document.errors.map((e) => ({ message: `Invalid YAML: ${e.message.split("\n")[0]!.replace(/ at line \d+, column \d+:$/, "")}`, start: e.pos[0], length: e.pos[1] - e.pos[0] }));
   const report = (node: Node, message: string) => diagnostics.push({ message, ...rangeOf(node) });
   visit(document, {
+    // Keys are strings as they are written, where YAML 1.1 has `no` as a boolean and `200` as a number.
+    Pair(_, { key }) {
+      if (isScalar(key) && key.type === "PLAIN" && key.source !== undefined && key.source !== "<<") key.value = key.source;
+    },
     // The gem loads YAML with `safe_load`, which raises on both of these.
     Alias: (_, node) => void report(node, "YAML aliases are not supported by action_controller-open_api. Use $defs and $ref."),
     Scalar(_, node) {

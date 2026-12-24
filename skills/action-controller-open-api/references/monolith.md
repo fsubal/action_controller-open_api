@@ -27,7 +27,7 @@ export const { fromOperation } = createClient({
 
 - **HTML responses** pass when the client asked for HTML, as a browser does. HTML in reply to `Accept: application/json` or `*/*` (the default of `fetch` and curl) raises, since the action may be returning it by mistake.
 - **Redirects and other statuses of the page** needn't be declared either, by the same rule. A redirect in reply to a JSON request raises.
-- **HTML form posts** raise `RequestValidationError` unless the schema declares them. Declare the type the form sends; `multipart/form-data` may have a schema of its own, which is then checked. The client goes on sending JSON.
+- **HTML form posts** raise `RequestValidationError` unless the schema declares them. Declare the type the form sends; a form type may have a schema of its own, which is then checked, with numbers and booleans (`true`, `false`) converted from strings. The client goes on sending JSON.
 
   ```yaml
   requestBody:

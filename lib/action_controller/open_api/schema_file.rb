@@ -18,23 +18,28 @@ module ActionController
         when ".jsonc"
           JSONC.parse(content)
         when ".yaml", ".yml"
-          stringify_integer_keys(YAML.safe_load(content, permitted_classes: [Symbol]))
+          parse_yaml(content)
         end
+      rescue JSON::ParserError, Psych::Exception => e
+        raise InvalidSchemaFileError.new(path, e.message.delete_prefix("(<unknown>): "))
       end
 
-      # YAML reads an unquoted response status (`200:`) as an Integer key, while
-      # JSON, and every lookup in this gem, has it as a String.
-      def stringify_integer_keys(value)
-        case value
-        when Hash
-          value.to_h { |k, v| [k.is_a?(Integer) ? k.to_s : k, stringify_integer_keys(v)] }
-        when Array
-          value.map { |v| stringify_integer_keys(v) }
-        else
-          value
+      # Keys are strings as they are written. YAML 1.1 has the status `200` as an
+      # integer, and the property names `no` and `on` as booleans.
+      def parse_yaml(content)
+        stream = YAML.parse_stream(content)
+        stream.grep(Psych::Nodes::Mapping).each do |mapping|
+          mapping.children.each_slice(2) do |key, _value|
+            next if !key.is_a?(Psych::Nodes::Scalar) || key.quoted || key.value == "<<"
+
+            key.plain = false
+            key.quoted = true
+            key.style = Psych::Nodes::Scalar::DOUBLE_QUOTED
+          end
         end
+        YAML.safe_load(stream.to_yaml, permitted_classes: [Symbol])
       end
-      private_class_method :stringify_integer_keys
+      private_class_method :parse_yaml
 
       # ("items", "show") => "app/views/items/show.schema.{json,jsonc,yaml,yml}"
       def expected_path(controller_path, action_name)

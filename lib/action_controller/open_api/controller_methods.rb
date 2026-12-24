@@ -60,7 +60,7 @@ module ActionController
         raise MissingSchemaError.new(controller_path, action_name) unless schema
 
         defs = schema["$defs"] || {}
-        permit_list = ActionParameter.new(schema, defs: defs).permit_list
+        permit_list = ActionParameter.new(schema, defs: defs, media_type: request.media_type).permit_list
         params.permit(*permit_list)
       end
     end

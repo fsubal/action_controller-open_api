@@ -170,8 +170,8 @@ Only JSON is validated against an `application/json` schema. What happens to oth
 
 | | Declared | Not declared |
 | --- | --- | --- |
-| Response | Not validated | Raises, unless the client requested that type |
-| Request body | `multipart/form-data` is validated against its own schema, others are not validated | Raises |
+| Response | JSON (also `+json`) is validated against its own schema, others are not validated | Raises, unless the client requested that type |
+| Request body | JSON (also `+json`), `multipart/form-data` and `application/x-www-form-urlencoded` are validated against their own schema if they have one, others are not validated | Validated as the declared JSON type, or else as the declared form, so a form sent for JSON raises |
 
 So the HTML page of a `respond_to` action needs nothing in the schema when a browser opens it. A client that sends `Accept: application/json` or `*/*` (the default of `fetch`) and gets HTML does raise, because the action may be returning HTML by mistake. The [test helper](#testing) doesn't look at what was requested: it fails on every undeclared media type.
 
@@ -185,6 +185,11 @@ If an action also accepts HTML form posts, declare them. Forms are not skipped a
   }
 }
 ```
+
+#### Bodies and types
+
+- A request without a body passes unless `requestBody` has `"required": true`, as in OpenAPI. Add that wherever the action needs the body.
+- URLs, headers and forms carry only strings, so a value is converted to the `integer`, `number` or `boolean` its schema asks for, also inside arrays and objects. A boolean is `true` or `false`: the `1` and `0` of Rails' `check_box` are refused, so give it `"true", "false"` as its values or declare a string.
 
 ### 3. Use `openapi_params` for strong parameters
 
@@ -203,7 +208,9 @@ class ItemsController < ApplicationController
 end
 ```
 
-It handles nested objects, arrays, and `$ref` references automatically. Query parameters are also included. Path parameters are excluded, so that `item.update!(openapi_params)` doesn't assign `id`: read them from `params`, as in `Item.new(user_id: params[:user_id], **openapi_params)`. Header and cookie parameters are excluded too (they are not part of the Rails params hash).
+It follows `$ref`, `allOf`, `anyOf` and `oneOf`, and handles nested objects, arrays and free-form objects (`"type": "object"` without `properties`, or with `additionalProperties`, where every key is permitted). If the body has several media types, the request's decides. Two things it can't express, because `permit` can't: the items of an array of arrays, and of an array of free-form objects, are dropped. Read those from `params`. A schema that refers to itself isn't supported.
+
+Query parameters are also included. Path parameters are excluded, so that `item.update!(openapi_params)` doesn't assign `id`: read them from `params`, as in `Item.new(user_id: params[:user_id], **openapi_params)`. Header and cookie parameters are excluded too (they are not part of the Rails params hash).
 
 When validation fails:
 

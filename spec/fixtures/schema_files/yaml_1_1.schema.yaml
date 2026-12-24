@@ -6,4 +6,7 @@ responses:
   200: { description: ok }
   "404": { description: quoted }
   5XX: { description: class }
-  default: { description: rest }
+  default:
+    description: rest
+    # Keys are strings as written, which `no` and `on` would not be as values.
+    x-keys: { no: 1, on: 2, y: 3, 0x10: 4, 1.50: 5, ~: 6, 2024-01-01: 7, "off": 8 }
