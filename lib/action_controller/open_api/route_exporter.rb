@@ -1,13 +1,16 @@
 module ActionController
   module OpenApi
-    # Pairs each schema file with the route of its action, for the TypeScript content mapper
+    # Pairs each schema file with the routes of its action, for the TypeScript content mapper
     # (packages/content-mapper). A schema file is named by its path from the root, so the mapper
     # needs to know nothing of view paths or of how actions are named.
     class RouteExporter
       FILE = "config/openapi_routes.json"
+      # For a change that an older content mapper would misread. It ignores keys it doesn't know,
+      # so a new one needs no new version.
+      VERSION = 1
       METHODS = %w[GET POST PUT PATCH DELETE].freeze
 
-      # The files left out, each with the reason.
+      # What was left out: by file, the reasons.
       attr_reader :skipped
 
       def initialize(root:, view_paths:)
@@ -17,7 +20,7 @@ module ActionController
       end
 
       def as_json
-        @routes
+        { "version" => VERSION, "routes" => @routes }
       end
 
       def to_json
@@ -32,23 +35,34 @@ module ActionController
           # An engine's own views, which are not the application's to describe.
           next if file.start_with?("../")
 
-          route = inspector.find_route(entry[:controller_path], entry[:action_name])
-          reason = problem(route, "#{entry[:controller_path]}##{entry[:action_name]}")
-          if reason
-            @skipped[file] = reason
-          else
-            result[file] = { "path" => route[:path], "method" => route[:method].upcase }
-          end
+          routes, reasons = callable(inspector.find_routes(entry[:controller_path], entry[:action_name]))
+          reasons << "no route leads to #{entry[:controller_path]}##{entry[:action_name]}" if routes.empty? && reasons.empty?
+          @skipped[file] = reasons if reasons.any?
+          result[file] = routes if routes.any?
         end
         # Sorted, so that the file changes only where a route does.
         routes.sort.to_h
       end
 
-      def problem(route, action)
-        return "no route with a method leads to #{action}" unless route
-        return "#{route[:path]} has an optional or a glob segment" if route[:path].match?(/[(*]/)
+      # The routes a client can call, one for each method, and why the others are left out.
+      def callable(found)
+        reasons = []
+        routes = found.flat_map do |route|
+          methods = route[:method].to_s.upcase.split("|")
+          reason = problem(route[:path], methods)
+          reasons << reason if reason
+          reason ? [] : (methods & METHODS).map { |method| { "path" => route[:path], "method" => method } }
+        end
+        # `resources` routes an update by both, and they are one endpoint.
+        patched = routes.select { |route| route["method"] == "PATCH" }.map { |route| route["path"] }
+        routes = routes.reject { |route| route["method"] == "PUT" && patched.include?(route["path"]) }
+        [routes.uniq, reasons]
+      end
 
-        "#{route[:method].upcase} is not a single supported method" unless METHODS.include?(route[:method].upcase)
+      def problem(path, methods)
+        return "#{path} has an optional or a glob segment" if path.match?(/[(*]/)
+
+        "#{path} has no method of #{METHODS.join(", ")}" if (methods & METHODS).empty?
       end
     end
   end

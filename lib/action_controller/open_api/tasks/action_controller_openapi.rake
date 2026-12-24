@@ -74,13 +74,15 @@ namespace :action_controller_openapi do
     $stdout.puts JSON.pretty_generate(operation)
   end
 
-  desc "Write the path and method of every schema file to config/openapi_routes.json, for the TypeScript content mapper"
+  desc "Write the paths and methods of every schema file to config/openapi_routes.json, for the TypeScript content mapper"
   task routes: :environment do
     exporter = ActionController::OpenApi::RouteExporter.new(
       root: Rails.root,
       view_paths: ActionController::Base.view_paths.map(&:to_path)
     )
-    exporter.skipped.each { |file, reason| warn "[action_controller-open_api] Skipped #{file}: #{reason}" }
+    exporter.skipped.each do |file, reasons|
+      reasons.each { |reason| warn "[action_controller-open_api] Skipped a route of #{file}: #{reason}" }
+    end
 
     path = Rails.root.join(ActionController::OpenApi::RouteExporter::FILE)
     File.write(path, exporter.to_json)

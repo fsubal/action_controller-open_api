@@ -130,7 +130,7 @@ bin/rails action_controller_openapi:routes && git diff --exit-code config/openap
 
 The first time, `git add` the file before relying on that check: `git diff` ignores untracked files.
 
-A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning. An action with several routes gets the first. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
+A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning. An action with several routes gets the first in the file. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
 
 ## The documentation page
 

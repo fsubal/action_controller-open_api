@@ -1,14 +1,23 @@
 {
-  "app/views/items/create.schema.jsonc": {
-    "path": "/items",
-    "method": "POST"
-  },
-  "app/views/items/index.schema.json": {
-    "path": "/items",
-    "method": "GET"
-  },
-  "app/views/items/show.schema.yaml": {
-    "path": "/items/{id}",
-    "method": "GET"
+  "version": 1,
+  "routes": {
+    "app/views/items/create.schema.jsonc": [
+      {
+        "path": "/items",
+        "method": "POST"
+      }
+    ],
+    "app/views/items/index.schema.json": [
+      {
+        "path": "/items",
+        "method": "GET"
+      }
+    ],
+    "app/views/items/show.schema.yaml": [
+      {
+        "path": "/items/{id}",
+        "method": "GET"
+      }
+    ]
   }
 }

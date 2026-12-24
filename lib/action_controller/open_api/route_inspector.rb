@@ -6,20 +6,19 @@ module ActionController
       end
 
       def find_route(controller_path, action_name)
-        route = @routes.detect do |r|
+        route = find_routes(controller_path, action_name).first
+        route if route && route[:method]
+      end
+
+      # Every route of the action, in the order of the routes file. `:method` is nil for
+      # a route that takes any, and `get|post` for one with both.
+      def find_routes(controller_path, action_name)
+        routes = @routes.select do |r|
           requirements = r.requirements
           requirements[:controller] == controller_path && requirements[:action] == action_name
         end
 
-        return nil unless route
-
-        path = route.path.spec.to_s
-        path = convert_to_openapi_path(path)
-
-        verb = extract_verb(route)
-        return nil unless verb
-
-        { path: path, method: verb }
+        routes.map { |route| { path: convert_to_openapi_path(route.path.spec.to_s), method: extract_verb(route) } }
       end
 
       # Whether the document page's engine is mounted at `path`.
