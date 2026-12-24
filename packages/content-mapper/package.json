@@ -1,6 +1,6 @@
 {
   "name": "action-controller-open-api",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Import the OpenAPI operation schemas of action_controller-open_api from TypeScript, typed, and call them with a typed fetch client.",
   "license": "MIT",
   "type": "module",
@@ -36,7 +36,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/manifest.ts",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/manifest.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "npm run build && node --test 'test/*.test.ts'",
     "prepack": "npm run build"
@@ -45,7 +45,6 @@
     "@types/node": "^24.0.0",
     "typescript": "^7.1.2"
   },
-  "private": true,
   "repository": {
     "type": "git",
     "url": "git+https://github.com/fsubal/action_controller-open_api.git",

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Basic Rails integration via Railtie
 
 ### Changed
+- Ruby 3.1 and Rails 7.0 are the oldest supported, and CI tests them. The gem allowed Ruby 2.7 and Rails 6.0, which were never tested
 - A request without a body passes unless `requestBody` has `required: true`, which was ignored: a missing body was validated as `{}`. Add `required: true` where the action needs a body
 - An unrescued `RequestValidationError` gives a 400 instead of a 500, through `config.action_dispatch.rescue_responses`. Request specs with `show_exceptions = :rescuable` get that response where the error was raised
 - A schema file that can't be read raises `InvalidSchemaFileError`, which names the file, instead of the parser's own error

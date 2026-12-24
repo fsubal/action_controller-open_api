@@ -74,7 +74,7 @@ module ActionController
       def rewrite_schema(schema, defs, action)
         return rewrite(schema, defs, action) unless schema.is_a?(Hash) && schema["$defs"].is_a?(Hash)
 
-        rewrite(schema.reject { |key, _| key == "$defs" }, defs.merge(schema["$defs"]), action)
+        rewrite(schema.except("$defs"), defs.merge(schema["$defs"]), action)
       end
 
       def rewrite_ref(ref, defs, action)

@@ -89,7 +89,7 @@ module ActionController
       def problem(path, methods)
         return "#{path} has an optional or a glob segment" if path.match?(/[(*]/)
 
-        "#{path} has no method of #{METHODS.join(", ")}" if (methods & METHODS).empty?
+        "#{path} has no method of #{METHODS.join(", ")}" unless methods.intersect?(METHODS)
       end
     end
   end

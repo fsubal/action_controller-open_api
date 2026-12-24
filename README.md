@@ -8,7 +8,7 @@ A Rails gem that lets you place OpenAPI 3.1 operation schema files next to your 
 - **Verify responses in Minitest and RSpec** with built-in helpers
 - **Import schemas directly in TypeScript 7.1+** with no code generation (via the included [`packages/content-mapper`](packages/content-mapper) package)
 
-**Requirements:** Ruby 2.7+ and Rails 6.0+ (`railties`, `actionpack`, and `json_schemer >= 2.0`).
+**Requirements:** Ruby 3.1+ and Rails 7.0+ (`railties`, `actionpack`, and `json_schemer >= 2.0`).
 
 ## Installation
 

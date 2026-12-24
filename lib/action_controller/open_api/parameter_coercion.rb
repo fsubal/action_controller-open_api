@@ -86,7 +86,7 @@ module ActionController
 
       # Every integer is a number too.
       def common_types(types, others)
-        integer = [types, others].all? { |list| (list & %w[integer number]).any? } && (types | others).include?("integer")
+        integer = [types, others].all? { |list| list.intersect?(%w[integer number]) } && (types | others).include?("integer")
         (types & others) | (integer ? ["integer"] : [])
       end
 

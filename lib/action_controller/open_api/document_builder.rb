@@ -68,7 +68,7 @@ module ActionController
         action = "#{controller_path}/#{action_name}"
         @components.add(defs, action)
 
-        operation = schema.reject { |key, _| key == "$defs" }
+        operation = schema.except("$defs")
         operation["parameters"] = operation["parameters"].map { |p| document_parameter(p, defs) } if operation["parameters"]
         operation = @components.rewrite(operation, defs, action)
         { "operationId" => "#{controller_path}##{action_name}" }.merge(operation)
