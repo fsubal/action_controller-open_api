@@ -56,12 +56,13 @@ export function createClient(client: ClientOptions = {}) {
   }
 
   /** The endpoint of an operation, at its own route. The route's `{names}` must be the operation's path parameters. */
-  function fromOperation<const Path extends string, T extends OperationTypes>(operation: Routed<Path, T>): Endpoint<T>;
+  function fromOperation<const Path extends string, T extends OperationTypes, const Candidate extends string = string>(operation: Routed<Path, T, Candidate>): Endpoint<T>;
   /** The endpoint at `path`, whose `{names}` must be the operation's path parameters. */
   function fromOperation<const Path extends string, T extends OperationTypes>(path: Path extends CheckedPath<Path, T> ? Path : CheckedPath<Path, T>, method: Method, operation: Operation<T>): Endpoint<T>;
   function fromOperation(...args: [operation: Operation] | [path: string, method: Method, operation: Operation]): Endpoint<OperationTypes> {
     if (args.length === 3) return endpoint(...args);
     const [operation] = args;
+    if (operation.candidates) throw new TypeError(`Several routes fit the schema: ${operation.candidates.join(", ")}. Pass the path and method of one.`);
     if (!operation.route) throw new TypeError("The operation has no route. Write the routes with `bin/rails action_controller_openapi:routes`, or pass the path and method.");
     return endpoint(operation.route.path, operation.route.method, operation);
   }
