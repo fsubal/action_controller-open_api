@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Schema files are named `show.schema.yaml`, without the leading underscore. A file still named `_show.schema.yaml` is ignored, with a warning. After renaming, run `bin/rails action_controller_openapi:routes` again and change the TypeScript imports
 - Schemas are OpenAPI 3.1 throughout. The generated document says `3.1.0` instead of `3.0.3`, and the TypeScript package ignores `nullable`, as validation already did. Write `type: [string, "null"]` instead
 - When response validation fails, the response that the action rendered is discarded and its status set to 500 before `ResponseValidationError` is raised. A `rescue_from` handler that does not render, which used to send the original response, now sends an empty 500
+- The document page and `precompile`'s HTML load Redoc 2.5.4 from the jsDelivr CDN, with an integrity hash. `config.redoc_js_source` takes a URL or path, and `config.redoc_js_integrity` its hash; `:vendored` and `:cdn` are gone, as is the copy of Redoc in the gem. `:cdn` had stopped working, since it loaded the latest Redoc, now 3
 
 ### Fixed
 - Strings in forms, and in array, object, nullable, `$ref` and `allOf` parameters, are converted to the `integer`, `number` or `boolean` their schema asks for. They were always refused. `0x1A` and `1_000` are no longer accepted as numbers

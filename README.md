@@ -278,6 +278,42 @@ This provides:
 - `GET /openapi` — Redoc UI
 - `GET /openapi/openapi.json` — OpenAPI JSON document
 
+### Redoc's JavaScript
+
+The page loads Redoc's JavaScript in the browser; nothing is needed of your application, API-only or not. In order of preference:
+
+1. **Keep the default**: Redoc 2.5.4 from the jsDelivr CDN, with a hash. If the CDN ever serves another file, the browser refuses to run it.
+2. **For another version from a CDN, set its hash too.** Without `redoc_js_integrity`, the browser runs whatever the CDN serves.
+
+   ```ruby
+   ActionController::OpenApi.configure do |config|
+     config.redoc_js_source = "https://cdn.jsdelivr.net/npm/redoc@2.5.2/bundles/redoc.standalone.js"
+     config.redoc_js_integrity = "sha384-..."
+   end
+   ```
+
+   Take the hash from the npm package rather than from the CDN:
+
+   ```bash
+   npm pack redoc@2.5.2
+   echo "sha384-$(tar -xzOf redoc-2.5.2.tgz package/bundles/redoc.standalone.js | openssl dgst -sha384 -binary | openssl base64 -A)"
+   ```
+
+3. **To not depend on a CDN**, because there is no network, a Content Security Policy forbids it, or visitors shouldn't contact a third party, put the file in `public/`:
+
+   ```bash
+   npm pack redoc@2.5.4
+   tar -xzOf redoc-2.5.4.tgz package/bundles/redoc.standalone.js > public/redoc.standalone.js
+   ```
+
+   ```ruby
+   config.redoc_js_source = "/redoc.standalone.js"
+   ```
+
+A hash or a copy protects against a file that is replaced later, not against a Redoc release that is itself malicious.
+
+Only Redoc 2 works, not 3, so don't use a `latest` URL. The page also has an inline script, which a Content Security Policy must allow.
+
 ### Rake Task (static generation)
 
 Generate static files for production hosting:
@@ -289,7 +325,7 @@ bin/rails action_controller_openapi:precompile
 This outputs:
 
 - `public/openapi/openapi.json` — The OpenAPI document
-- `public/openapi/index.html` — Standalone Redoc HTML page with the spec embedded
+- `public/openapi/index.html` — Redoc HTML page with the spec embedded. It loads [Redoc's JavaScript](#redocs-javascript) as the engine's page does
 
 ### Extracting JSON Schema (for client type generation)
 

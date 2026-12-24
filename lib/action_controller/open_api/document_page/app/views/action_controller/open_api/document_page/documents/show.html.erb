@@ -10,7 +10,7 @@
 </head>
 <body>
   <div id="redoc-container"></div>
-  <script src="<%= openapi_redoc_js_url %>"></script>
+  <%= ActionController::OpenApi.configuration.redoc_script_tag.html_safe %>
   <script>
     Redoc.init('<%= schema_path %>', {}, document.getElementById('redoc-container'));
   </script>

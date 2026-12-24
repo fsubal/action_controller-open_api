@@ -90,6 +90,7 @@ npx openapi-typescript openapi.json -o src/api.d.ts
 ```
 
 - It also writes `public/openapi/index.html`, and **anything in `public/` is served**. If the API isn't public, run this in CI, keep the JSON as an artifact, and don't deploy the directory.
+- That page loads Redoc from a CDN; see [The documentation page](../SKILL.md#the-documentation-page). The JSON needs nothing of the kind.
 - `openapi-typescript` needs TypeScript 5 as a peer, which such a frontend usually has.
 - The types are now a copy. Regenerate them in CI, and fail on a diff.
 
