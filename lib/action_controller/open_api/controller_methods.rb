@@ -55,13 +55,25 @@ module ActionController
         )
       end
 
-      def openapi_params
+      # What the schema's `requestBody` declares, for `item.update!(openapi_body_params)`.
+      # Read from the body alone: `params` also has the path and the query, and
+      # the path's `id` would replace the body's there.
+      def openapi_body_params
+        permit_list = openapi_action_parameter.body_permit_list
+        ActionController::Parameters.new(request.request_parameters).permit(*permit_list)
+      end
+
+      # What the schema's `parameters` declare with `in: query`.
+      def openapi_query_params
+        permit_list = openapi_action_parameter.query_permit_list
+        ActionController::Parameters.new(request.query_parameters).permit(*permit_list)
+      end
+
+      def openapi_action_parameter
         schema = openapi_schema
         raise MissingSchemaError.new(controller_path, action_name) unless schema
 
-        defs = schema["$defs"] || {}
-        permit_list = ActionParameter.new(schema, defs: defs, media_type: request.media_type).permit_list
-        params.permit(*permit_list)
+        ActionParameter.new(schema, defs: schema["$defs"] || {}, media_type: request.media_type)
       end
     end
   end

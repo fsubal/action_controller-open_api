@@ -21,7 +21,7 @@ class ItemsController < ApplicationController
   end
 
   def create
-    item = { id: ITEMS.length + 1, name: params[:name] }
+    item = { id: ITEMS.length + 1, name: openapi_body_params[:name] }
     ITEMS << item
     render json: item, status: :created
   end

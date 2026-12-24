@@ -1,11 +1,15 @@
 require "spec_helper"
 
 RSpec.describe ActionController::OpenApi::ActionParameter do
-  def permit_list(schema, defs: {})
-    described_class.new(schema, defs: defs).permit_list
+  def body_permit_list(schema, defs: {})
+    described_class.new(schema, defs: defs).body_permit_list
   end
 
-  describe "#permit_list" do
+  def query_permit_list(schema, defs: {})
+    described_class.new(schema, defs: defs).query_permit_list
+  end
+
+  describe "permit lists" do
     context "with requestBody (application/json)" do
       it "permits scalar properties" do
         schema = {
@@ -24,7 +28,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           }
         }
 
-        expect(permit_list(schema)).to contain_exactly(:name, :age)
+        expect(body_permit_list(schema)).to contain_exactly(:name, :age)
       end
 
       it "permits nested object properties" do
@@ -49,7 +53,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           }
         }
 
-        expect(permit_list(schema)).to eq [{ address: [:city, :zip] }]
+        expect(body_permit_list(schema)).to eq [{ address: [:city, :zip] }]
       end
 
       it "permits array of scalars" do
@@ -68,7 +72,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           }
         }
 
-        expect(permit_list(schema)).to eq [{ tags: [] }]
+        expect(body_permit_list(schema)).to eq [{ tags: [] }]
       end
 
       it "permits array of objects" do
@@ -96,7 +100,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           }
         }
 
-        expect(permit_list(schema)).to eq [{ items: [:id, :name] }]
+        expect(body_permit_list(schema)).to eq [{ items: [:id, :name] }]
       end
 
       it "permits nullable nested objects (type: [object, null])" do
@@ -126,7 +130,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
         }
 
         # The names alone let null through
-        expect(permit_list(schema)).to contain_exactly(
+        expect(body_permit_list(schema)).to contain_exactly(
           :typography, :tags,
           { typography: [:content, :font_size] },
           { tags: [] }
@@ -154,7 +158,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           }
         }
 
-        expect(permit_list(schema, defs: defs)).to contain_exactly(:id, :name)
+        expect(body_permit_list(schema, defs: defs)).to contain_exactly(:id, :name)
       end
     end
 
@@ -176,7 +180,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           }
         }
 
-        expect(permit_list(schema)).to contain_exactly(:title, :attachment)
+        expect(body_permit_list(schema)).to contain_exactly(:title, :attachment)
       end
     end
 
@@ -187,7 +191,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
 
       it "takes the schema of the request's media type, or else JSON's" do
         schema = body("application/json" => "json", "multipart/form-data" => "form", "application/x-www-form-urlencoded" => nil)
-        permitted = ->(media_type) { described_class.new(schema, media_type: media_type).permit_list }
+        permitted = ->(media_type) { described_class.new(schema, media_type: media_type).body_permit_list }
 
         expect(permitted.call("multipart/form-data")).to eq [:form]
         expect(permitted.call("application/x-www-form-urlencoded")).to eq [:json]
@@ -196,14 +200,14 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
 
       it "permits a urlencoded body and other JSON types" do
         ["application/x-www-form-urlencoded", "application/vnd.api+json"].each do |media_type|
-          expect(permit_list(body(media_type => "a"))).to eq [:a]
+          expect(body_permit_list(body(media_type => "a"))).to eq [:a]
         end
       end
     end
 
     context "with compositions and free-form objects" do
       def permit_body(schema, defs: {})
-        permit_list({ "requestBody" => { "content" => { "application/json" => { "schema" => schema } } } }, defs: defs)
+        body_permit_list({ "requestBody" => { "content" => { "application/json" => { "schema" => schema } } } }, defs: defs)
       end
 
       it "collects the properties of allOf, anyOf and oneOf" do
@@ -230,7 +234,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
         ids = { "name" => "ids", "in" => "query", "schema" => { "type" => "array", "items" => { "type" => "integer" } } }
         filter = { "name" => "filter", "in" => "query", "schema" => { "type" => "object", "properties" => { "age" => { "type" => "integer" } } } }
 
-        expect(permit_list({ "parameters" => [ids, filter] })).to eq [{ ids: [] }, { filter: [:age] }]
+        expect(query_permit_list({ "parameters" => [ids, filter] })).to eq [{ ids: [] }, { filter: [:age] }]
       end
 
       it "permits query parameters by name" do
@@ -241,7 +245,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           ]
         }
 
-        expect(permit_list(schema)).to contain_exactly(:page, :per_page)
+        expect(query_permit_list(schema)).to contain_exactly(:page, :per_page)
       end
 
       it "excludes path, header and cookie parameters" do
@@ -254,7 +258,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           ]
         }
 
-        expect(permit_list(schema)).to contain_exactly(:q)
+        expect(query_permit_list(schema)).to contain_exactly(:q)
       end
     end
 
@@ -270,7 +274,7 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
       it "raises an error that names the property" do
         defs = { "Comment" => { "properties" => { "text" => { "type" => "string" }, "replies" => { "type" => "array", "items" => ref("Comment") } } } }
 
-        expect { permit_list(body("properties" => { "comment" => ref("Comment") }), defs: defs) }
+        expect { body_permit_list(body("properties" => { "comment" => ref("Comment") }), defs: defs) }
           .to raise_error(ActionController::OpenApi::RecursiveSchemaError, /`comment\.replies`/)
       end
 
@@ -278,25 +282,25 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
         defs = { "A" => { "properties" => { "b" => ref("B") } }, "B" => { "properties" => { "a" => ref("A") } } }
         schema = { "parameters" => [{ "name" => "filter", "in" => "query", "schema" => ref("A") }] }
 
-        expect { permit_list(schema, defs: defs) }.to raise_error(ActionController::OpenApi::RecursiveSchemaError, /`filter\.b\.a`/)
+        expect { query_permit_list(schema, defs: defs) }.to raise_error(ActionController::OpenApi::RecursiveSchemaError, /`filter\.b\.a`/)
       end
 
       it "permits a free-form object, whose depth doesn't matter" do
         defs = { "Tree" => { "properties" => { "child" => ref("Tree") }, "additionalProperties" => true } }
 
-        expect(permit_list(body("properties" => { "tree" => ref("Tree") }), defs: defs)).to eq [{ tree: {} }]
+        expect(body_permit_list(body("properties" => { "tree" => ref("Tree") }), defs: defs)).to eq [{ tree: {} }]
       end
 
       it "permits a definition that is only used twice, also inside an alternative to itself" do
         name = { "properties" => { "first" => { "type" => "string" } } }
         defs = { "Name" => name, "Pair" => { "properties" => { "left" => ref("Name"), "right" => ref("Name") } } }
 
-        expect(permit_list(body("anyOf" => [ref("Name"), ref("Pair")]), defs: defs)).to eq [:first, { left: [:first] }, { right: [:first] }]
+        expect(body_permit_list(body("anyOf" => [ref("Name"), ref("Pair")]), defs: defs)).to eq [:first, { left: [:first] }, { right: [:first] }]
       end
     end
 
     context "with both requestBody and query parameters" do
-      it "combines both" do
+      it "keeps them apart" do
         schema = {
           "parameters" => [
             { "name" => "locale", "in" => "query", "schema" => { "type" => "string" } }
@@ -313,14 +317,16 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
           }
         }
 
-        expect(permit_list(schema)).to contain_exactly(:name, :locale)
+        expect(body_permit_list(schema)).to eq [:name]
+        expect(query_permit_list(schema)).to eq [:locale]
       end
     end
 
     context "with no requestBody or parameters" do
-      it "returns an empty list" do
+      it "returns empty lists" do
         schema = { "responses" => {} }
-        expect(permit_list(schema)).to eq []
+        expect(body_permit_list(schema)).to eq []
+        expect(query_permit_list(schema)).to eq []
       end
     end
   end

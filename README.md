@@ -3,7 +3,7 @@
 A Rails gem that lets you place OpenAPI 3.1 operation schema files next to your view templates in `app/views/`. From those single files, you can:
 
 - **Validate requests and responses** at runtime against your schemas
-- **Derive Rails strong parameters** automatically with `openapi_params`
+- **Derive Rails strong parameters** automatically with `openapi_body_params` and `openapi_query_params`
 - **Generate OpenAPI 3.1 documentation** (served live via Redoc or precompiled as static files)
 - **Verify responses in Minitest and RSpec** with built-in helpers
 - **Import schemas directly in TypeScript 7.1+** with no code generation (via the included [`packages/content-mapper`](packages/content-mapper) package)
@@ -155,7 +155,7 @@ class ItemsController < ApplicationController
   end
 
   def create
-    item = Item.create!(openapi_params)
+    item = Item.create!(openapi_body_params)
     render json: item, status: :created
   end
 end
@@ -216,27 +216,42 @@ In practice:
 - **Missing request bodies:** A request without a body passes unless `requestBody` sets `"required": true`, matching the OpenAPI specification. Add `"required": true` wherever an action requires a body.
 - **String coercion:** URL parameters, headers, and form fields arrive as strings, so the gem converts them to the `integer`, `number`, or `boolean` type declared by the schema (including inside arrays, objects, nullable types, `$ref`, `allOf`, `anyOf`, and `oneOf`). Booleans accept only `"true"` and `"false"`—Rails' `check_box` defaults (`"1"` / `"0"`) are rejected, so configure the checkbox to submit `"true"`/`"false"` or declare the field as a string. Numbers must be plain decimal (values like `0x1A` or `1_000` are rejected).
 
-### 3. Use `openapi_params` for strong parameters
+### 3. Use `openapi_body_params` and `openapi_query_params` for strong parameters
 
-`openapi_params` is available in every controller action. It builds a `params.permit(...)` call directly from the action's `requestBody` properties and `query` parameters:
+Both are available in every controller action, and return permitted parameters derived from the action's schema:
+
+| Method | Returns |
+| --- | --- |
+| `openapi_body_params` | The properties that `requestBody` declares |
+| `openapi_query_params` | The `parameters` declared with `"in": "query"` |
 
 ```ruby
 class ItemsController < ApplicationController
   around_action :validate_by_openapi_schema!
 
+  def index
+    render json: Item.where(openapi_query_params)
+  end
+
   def create
-    # Equivalent to params.permit(:name), derived from create.schema.json
-    item = Item.create!(openapi_params)
+    # Permits :name, as declared in create.schema.json
+    item = Item.create!(openapi_body_params)
     render json: item, status: :created
+  end
+
+  def update
+    item = Item.find(params[:id])
+    item.update!(openapi_body_params)
+    render json: item
   end
 end
 ```
 
 - Follows local `$ref` (`#/$defs/...`), `allOf`, `anyOf`, and `oneOf`.
 - Handles nested objects, arrays, and free-form objects (`"type": "object"` without `properties`, or with `additionalProperties`, where any key is permitted).
-- When `requestBody.content` declares multiple media types, it uses the schema matching the current request's media type (falling back to JSON, then form).
-- **Path parameters are excluded** so that `item.update!(openapi_params)` does not accidentally assign `id`. Read path parameters from `params` (for example, `Item.new(user_id: params[:user_id], **openapi_params)`).
-- **Header and cookie parameters are excluded** because they are not part of Rails' `params` hash.
+- When `requestBody.content` declares multiple media types, `openapi_body_params` uses the schema matching the current request's media type (falling back to JSON, then form).
+- **Path parameters are in neither.** Read them from `params` (for example, `Item.new(user_id: params[:user_id], **openapi_body_params)`).
+- **Values come from the request, not from `params`,** so a path `id` never stands in for one in the body. Changes that a `before_action` makes to `params` are not reflected either.
 - **Limitations:** Because Rails' `permit` cannot express them, items inside an array of arrays or an array of free-form objects are dropped—read those from `params`. Recursive schemas (such as a comment with nested replies) raise `RecursiveSchemaError`; call `params.permit` directly for those actions. Validation itself has no recursion limit.
 
 ### 4. Handle validation errors
@@ -245,8 +260,8 @@ All exceptions raised by the gem inherit from `ActionController::OpenApi::Error`
 
 - `ActionController::OpenApi::RequestValidationError` — invalid parameters or request body (exposes `#validation_errors`)
 - `ActionController::OpenApi::ResponseValidationError` — response body does not match the schema, or its status/media type is undeclared (exposes `#validation_errors`)
-- `ActionController::OpenApi::MissingSchemaError` — `openapi_params` was called for an action without a schema file
-- `ActionController::OpenApi::RecursiveSchemaError` — `openapi_params` was called for a schema that references itself
+- `ActionController::OpenApi::MissingSchemaError` — `openapi_body_params` or `openapi_query_params` was called for an action without a schema file
+- `ActionController::OpenApi::RecursiveSchemaError` — `openapi_body_params` or `openapi_query_params` was called for a schema that references itself
 - `ActionController::OpenApi::InvalidSchemaFileError` — a schema file could not be parsed (the message names the file)
 
 Unless you rescue `RequestValidationError` and `ResponseValidationError`, Rails responds to both with a `500`. Rescue at least `RequestValidationError`:

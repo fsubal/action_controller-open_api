@@ -25,7 +25,7 @@ lib/action_controller/open_api/
 ├── parameter_coercion.rb   # Converts strings of URLs and forms to their schema's types
 ├── request_validator.rb    # Validates params + request body against schema
 ├── response_validator.rb   # Validates response body against schema
-├── action_parameter.rb     # Derives Rails permit list from OpenAPI schema (used by openapi_params)
+├── action_parameter.rb     # Derives Rails permit lists from OpenAPI schema (used by openapi_body_params / openapi_query_params)
 ├── route_inspector.rb      # Maps controller#action → OpenAPI path + method
 ├── route_exporter.rb       # Writes schema file → path + method for the TypeScript client
 ├── definitions.rb          # Finds the $defs that a schema refers to
