@@ -110,10 +110,10 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
 
     it "takes the schema of the request's media type, or else JSON's" do
       content = { "application/json" => "json", "multipart/form-data" => "form", "application/x-www-form-urlencoded" => nil }
-        .transform_values { |name| name && { "schema" => object(name => string) } }
+                .transform_values { |name| name && { "schema" => object(name => string) } }
       keys = lambda do |media_type|
         described_class.new({ "requestBody" => { "content" => content } }, media_type: media_type)
-          .permit_body({ "json" => "1", "form" => "2" }).keys
+                       .permit_body({ "json" => "1", "form" => "2" }).keys
       end
 
       expect(keys.call("multipart/form-data")).to eq ["form"]
@@ -186,6 +186,16 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
       expect { permit_body(schema, { "a" => { "b" => "1", "c" => "2" }, "d" => "3" }) }
         .to raise_error(ActionController::UnpermittedParameters) { |e| expect(e.params).to contain_exactly("c", "d") }
       expect(permit_body(schema, { "a" => { "b" => "1" } })).to eq("a" => { "b" => "1" })
+    end
+
+    it "doesn't report always_permitted_parameters, nor keep them" do
+      ActionController::Parameters.action_on_unpermitted_parameters = :raise
+      always = ActionController::Parameters.always_permitted_parameters
+      ActionController::Parameters.always_permitted_parameters = always + ["authenticity_token"]
+
+      expect(permit_body(schema, { "a" => { "b" => "1" }, "authenticity_token" => "t" })).to eq("a" => { "b" => "1" })
+    ensure
+      ActionController::Parameters.always_permitted_parameters = always
     end
 
     it "notifies for the log" do

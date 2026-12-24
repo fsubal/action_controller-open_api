@@ -38,7 +38,7 @@ module ActionController
       def permit(values, schemas)
         unpermitted = []
         permitted = declared_properties(values, schemas, unpermitted)
-        report(unpermitted.uniq)
+        report(unpermitted.uniq - ActionController::Parameters.always_permitted_parameters)
         ActionController::Parameters.new(permitted).permit!
       end
 
@@ -108,7 +108,7 @@ module ActionController
       end
 
       def scalar?(value)
-        ActionController::Parameters::PERMITTED_SCALAR_TYPES.any? { |type| type === value }
+        ActionController::Parameters::PERMITTED_SCALAR_TYPES.any? { |type| value.is_a?(type) }
       end
 
       # As `permit` does, by `config.action_controller.action_on_unpermitted_parameters`.
@@ -119,7 +119,7 @@ module ActionController
         when :log
           ActiveSupport::Notifications.instrument("unpermitted_parameters.action_controller", keys: keys, context: {})
         when :raise
-          raise ActionController::UnpermittedParameters.new(keys)
+          raise ActionController::UnpermittedParameters, keys
         end
       end
     end
