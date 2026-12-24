@@ -193,6 +193,10 @@ end
 
 `bin/rails action_controller_openapi:routes` writes the path and method of each schema file to `config/openapi_routes.json`, from which the client can [take them](packages/content-mapper/README.md#paths-and-methods-from-the-routes).
 
+## Agent skill
+
+[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) tells a coding agent (or you) how to add all of this to a Rails project: a frontend in the same repository or a separate one, VS Code, and the pitfalls of each. Copy the directory into your project's `.claude/skills/`.
+
 ## Document Generation
 
 All `.schema.json` files are collected and combined with route information to produce a complete OpenAPI 3.0.3 document.

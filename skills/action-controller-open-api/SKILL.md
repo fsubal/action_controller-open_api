@@ -1,0 +1,200 @@
+---
+name: action-controller-open-api
+description: Set up and use the action_controller-open_api gem and its TypeScript content mapper in a Rails project. Use when adding `_action.schema.yaml` files beside views, validating requests or responses against them, importing them from TypeScript with `fromOperation`, sharing them with a frontend in another repository (API-only Rails), or when an editor, tsc, ESLint, a bundler or CI doesn't understand an imported `.schema.yaml`.
+---
+
+# action_controller-open_api in a Rails project
+
+One schema file per action sits beside the views. Rails validates against it, and TypeScript imports the same file with types. Nothing is generated except `config/openapi_routes.json`.
+
+```
+app/views/users/_show.schema.yaml   # an OpenAPI Operation Object, with no path or method
+config/openapi_routes.json          # generated from the routes, committed
+```
+
+## Pick the setup
+
+| The project | Read |
+|---|---|
+| Frontend inside the Rails repository (vite_ruby, jsbundling-rails) | [references/monolith.md](references/monolith.md) |
+| API-only Rails, frontend in another directory or repository | [references/api-only.md](references/api-only.md) |
+| An editor shows errors that `tsc` doesn't, or no types at all | [references/vscode.md](references/vscode.md) |
+
+The rest of this file applies to both setups. Look at the project first: `package.json` (bundler, TypeScript version, ESLint), `config/application.rb` (`api_only`), any existing `.vscode/`, and whether views already have schema files.
+
+## Install
+
+**Neither package is published** to RubyGems or npm. `gem "action_controller-open_api"` or `npm install action-controller-open-api` alone fails; check first whether that has changed.
+
+```ruby
+# Gemfile
+gem "action_controller-open_api", github: "fsubal/action_controller-open_api", ref: "<commit>"
+```
+
+npm can't install a subdirectory of a Git repository, so build a tarball and commit it to the project:
+
+```sh
+git clone https://github.com/fsubal/action_controller-open_api /tmp/acoa
+git -C /tmp/acoa checkout <commit>          # the same commit as the Gemfile
+(cd /tmp/acoa/packages/content-mapper && npm ci && npm pack --pack-destination <project>/vendor/npm)
+npm install ./vendor/npm/action-controller-open-api-0.0.0.tgz
+npm install -D typescript@^7.1.2
+```
+
+Keep both at the same commit: they read schema files by the same rules. The tarball's version is always `0.0.0`, so after rebuilding it, install it again for the lockfile's integrity hash to change.
+
+Needs TypeScript 7.1 or later and Node 22.18 or later. If the project uses ESLint or other tools built on TypeScript, read [TypeScript 7 beside older tools](#typescript-7-beside-older-tools) before upgrading.
+
+## Write a schema
+
+```yaml
+# app/views/users/_show.schema.yaml
+summary: Get a user
+parameters:
+  - { name: id, in: path, required: true, schema: { type: integer } }
+responses:
+  200:
+    description: The user
+    content:
+      application/json:
+        schema: { $ref: "#/$defs/User" }
+  404:
+    description: Not found
+    content:
+      application/json:
+        schema: { type: object, required: [error], properties: { error: { type: string } } }
+$defs:
+  User:
+    type: object
+    required: [id, name]
+    properties: { id: { type: integer }, name: { type: string } }
+```
+
+- **Use `.schema.yaml` or `.schema.jsonc`, not `.schema.json`.** TypeScript gives `.json` files to no mapper, so the import is the raw JSON, and `fromOperation` rejects it. If both exist for one action, the gem reads the `.json`.
+- The leading underscore is required: `_show`, not `show`.
+- **List `required`.** A property that isn't in it is `T | undefined` in TypeScript, and Rails won't notice when it is missing.
+- **Declare every status the action returns**, errors included. The client rejects with `UnexpectedStatusError` on any other. `4XX` and `default` work.
+- `$ref` reaches only `#/$defs/<name>` in the same file. Schemas can't be shared between files.
+- YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans.
+- Don't declare `items: { type: integer }` for an array in the query: Rails sees strings, and the request is refused. Use `string`.
+
+## Validate in Rails
+
+```ruby
+class ApplicationController < ActionController::Base # or ActionController::API
+  around_action :validate_by_openapi_schema!, if: -> { Rails.env.local? } # Rails 7.1+; an action with no schema file is let through
+
+  rescue_from ActionController::OpenApi::RequestValidationError do |e|
+    render json: { errors: e.validation_errors.map { |error| error["error"] } }, status: :bad_request
+  end
+end
+```
+
+- Edits to schema files take effect on the next request where code reloading is on (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), as in development by default. Elsewhere the gem caches each one for the life of the process, "no such file" too, so restart after a change.
+- **A `rescue_from` for `ResponseValidationError` must `render`.** The gem discards the action's response and sets the status to 500 before raising, so a handler that only logs sends an empty 500. In development and test, leaving the error unrescued shows it best.
+- A response rendered by a `rescue_from`, such as a 404 for `RecordNotFound`, is **not** validated: the exception skips the check. Cover those with a request spec.
+- If validation is off in production, invalid requests reach the action there. Turn it on for requests you rely on it for, or validate in the model as usual.
+- `openapi_params` permits path parameters too, so `id` is among them: `user.update!(openapi_params.except(:id))`.
+
+Tests are what keep the types true, since the client doesn't check responses at run time:
+
+```ruby
+require "action_controller/open_api/rspec" # in rails_helper.rb; for Minitest, action_controller/open_api/test_helper
+
+get "/users/1"
+expect(response).to conform_to_openapi_schema
+```
+
+## Write the routes
+
+```sh
+bin/rails action_controller_openapi:routes   # writes config/openapi_routes.json
+```
+
+Commit it, and run it again after changing a route or adding, renaming or removing a schema file. In CI:
+
+```sh
+bin/rails action_controller_openapi:routes && git diff --exit-code config/openapi_routes.json
+```
+
+The first time, `git add` the file before relying on that check: `git diff` ignores untracked files.
+
+A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning. An action with several routes gets the first. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
+
+## Configure TypeScript
+
+```jsonc
+// tsconfig.json
+{
+  "compilerOptions": { "target": "es2023", "module": "esnext", "moduleResolution": "bundler", "strict": true, "noEmit": true },
+  "contentMappers": [{ "package": "action-controller-open-api" }],
+  "include": ["app/frontend"] // the importing code; imported schema files needn't be here
+}
+```
+
+```sh
+tsc --noEmit --runExternalCode
+```
+
+Without `--runExternalCode`, tsc fails with `TS18068`. The flag can't be set in `tsconfig.json`, so put it in the `package.json` script that people and CI run.
+
+## Call an endpoint
+
+```ts
+import usersShow from "../views/users/_show.schema.yaml";
+import { unwrap } from "action-controller-open-api/client";
+import { fromOperation } from "./api"; // from createClient(); see the setup's reference
+
+export const getUser = fromOperation(usersShow); // GET /users/{id}
+
+const res = await getUser({ path: { id: 1 } });
+if (res.ok) res.data.name;
+else if (res.status === 404) res.data.error;
+
+const user = await unwrap(getUser({ path: { id: 1 } })); // or throw, as React Query wants; narrow with getUser.isError(e)
+```
+
+Always give the import its extension. Paths come from the routes in full, so `baseUrl` is the origin alone: with `namespace :api`, `/api` is already in the path.
+
+## TypeScript 7 beside older tools
+
+The `typescript` 7 package has no JavaScript compiler API, which many tools import. As of December 2026 `typescript-eslint` accepts `<6.1` and `ts-jest` `<7`. Install both versions, with the older one under the usual name:
+
+```jsonc
+// package.json
+"scripts": { "typecheck": "node node_modules/typescript-7/bin/tsc --noEmit --runExternalCode" },
+"devDependencies": {
+  "typescript": "~6.0.0",
+  "typescript-7": "npm:typescript@^7.1.2"
+}
+```
+
+- Plain `tsc` is then the old one, which knows no content mappers. Set VS Code's `js/ts.tsdk.path` to `./node_modules/typescript-7`.
+- ESLint's **typed** rules run on the old TypeScript and see schema imports as unresolved, so `no-unsafe-*` reports false errors. Turn those rules off for the files that import schemas, or use untyped rules.
+- For Jest use `action-controller-open-api/jest`; Vitest works through the Vite plugin.
+- `vue-tsc`, `svelte-check` and the like were not tried. Check that they run on TypeScript 7 before promising types in templates.
+
+## When something fails
+
+| Symptom | Cause |
+|---|---|
+| `TS18068: Content mappers require the '--runExternalCode'…` | The flag is missing from the command |
+| `TS18075: The content mapper package … could not be resolved` | `node_modules` isn't installed where the tsconfig is |
+| `Cannot find module '….schema.yaml'` | The tsconfig in effect lacks `contentMappers`, or an older TypeScript is running |
+| `… has no default export` | The schema file has an error: open it, or run `tsc`. In an editor, also see [vscode.md](references/vscode.md) |
+| `… is not a module`, only in the editor | The mapper couldn't start; see [vscode.md](references/vscode.md) |
+| `Property 'route' is missing` | The action isn't in `config/openapi_routes.json`: run the task and read its warnings |
+| Missing `parameters`, `body` on a schema import | It is a `.schema.json` |
+| `No loader is configured for ".yaml" files` | esbuild runs without the plugin |
+| Rails still validates against the old schema | Code reloading is off in this environment: restart the server |
+| An empty 500 response | A `rescue_from` for `ResponseValidationError` doesn't `render` |
+| `UnexpectedStatusError` | The status isn't declared, e.g. a 401 or 422 from a `before_action` |
+
+## Finish
+
+Check each of these rather than assuming it:
+
+1. `tsc --noEmit --runExternalCode` passes, and fails when you misspell a property of `res.data`. A pass alone may mean the types are `any`.
+2. The production build succeeds with the project's own command.
+3. A request spec with `conform_to_openapi_schema` passes.
+4. CI and the Docker build have `app/views` and `config/openapi_routes.json` before they build the frontend.
