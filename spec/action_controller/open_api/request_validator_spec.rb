@@ -358,6 +358,24 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
       expect { validate_query("42", either.merge("maxLength" => 1)) }.to raise_error(ActionController::OpenApi::RequestValidationError)
     end
 
+    it "are converted unless an alternative allows the string itself" do
+      [{ "const" => "007" }, { "enum" => ["007", "x"] }].each do |literal|
+        schema = { "oneOf" => [{ "type" => "integer", "minimum" => 10 }, literal] }
+
+        expect { validate_query("007", schema) }.not_to raise_error
+        expect { validate_query("12", schema) }.not_to raise_error
+        expect { validate_query("5", schema) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+      end
+      expect { validate_query("007", { "anyOf" => [{ "type" => "integer", "minimum" => 10 }, { "minLength" => 3 }] }) }.not_to raise_error
+    end
+
+    it "are converted to the types of const and enum" do
+      expect { validate_query("2", { "enum" => [1, 2] }) }.not_to raise_error
+      expect { validate_query("true", { "const" => true }) }.not_to raise_error
+      expect { validate_query("5.0", { "type" => "number", "enum" => [5] }) }.not_to raise_error
+      expect { validate_query("3", { "enum" => [1, 2] }) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+    end
+
     it "are converted by the alternative that names the property" do
       schema = { "oneOf" => [{ "required" => ["n"], "properties" => { "n" => { "type" => "integer" } } }, { "required" => ["m"] }] }
 

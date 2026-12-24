@@ -24,7 +24,7 @@ module ActionController
       private
 
       def coerce_string(value, schema)
-        types = types_of(schema) || []
+        types = types_of(schema, value) || []
         return value if types.include?("string")
         return Integer(value, 10) if types.include?("integer") && value.match?(INTEGER)
         return Float(value) if types.include?("number") && value.match?(NUMBER)
@@ -45,15 +45,35 @@ module ActionController
 
       # The types that a value may have under every constraint of the schema: its
       # own `type`, `$ref` and `allOf` all hold, but one of `anyOf` or `oneOf` is
-      # enough. nil if nothing says.
-      def types_of(schema, seen = [])
+      # enough. nil if nothing says, which one alternative is enough for.
+      def types_of(schema, value, seen = [])
         return if !schema.is_a?(Hash) || seen.any? { |other| other.equal?(schema) }
 
         seen += [schema]
-        constraints = [schema["type"] && Array(schema["type"])]
-        constraints.concat(conjuncts(schema).map { |member| types_of(member, seen) })
-        constraints.concat(alternatives(schema).map { |members| members.map { |member| types_of(member, seen) }.compact.reduce(:|) })
+        constraints = [schema["type"] && Array(schema["type"]), literal_types(schema, value)]
+        constraints.concat(conjuncts(schema).map { |member| types_of(member, value, seen) })
+        alternatives(schema).each do |members|
+          types = members.map { |member| types_of(member, value, seen) }
+          constraints << types.flatten.uniq if types.all?
+        end
         constraints.compact.reduce { |types, others| common_types(types, others) }
+      end
+
+      # The types of `const` and `enum`. A string there allows only itself, so it
+      # doesn't keep another value from being converted.
+      def literal_types(schema, value)
+        return unless schema.key?("const") || schema["enum"]
+
+        literals = schema.key?("const") ? [schema["const"]] : schema["enum"]
+        literals.flat_map do |literal|
+          case literal
+          when String then literal == value ? ["string"] : []
+          when Integer then %w[integer number]
+          when Numeric then ["number"]
+          when true, false then ["boolean"]
+          else []
+          end
+        end.uniq
       end
 
       # Every integer is a number too.
@@ -63,7 +83,7 @@ module ActionController
       end
 
       # What the schema says of a part of the value, such as a property, as a schema
-      # that keeps the difference between `allOf` and `anyOf`.
+      # that keeps the difference between `allOf` and `anyOf`. nil if it says nothing.
       def part(schema, seen = [], &pick)
         return if !schema.is_a?(Hash) || seen.any? { |other| other.equal?(schema) }
 
@@ -73,7 +93,7 @@ module ActionController
           parts = members.map { |member| part(member, seen, &pick) }.compact
           all << { "anyOf" => parts } if parts.any?
         end
-        { "allOf" => all.compact }
+        { "allOf" => all.compact } if all.any?
       end
 
       def conjuncts(schema)
