@@ -125,10 +125,10 @@ bin/rails action_controller_openapi:routes   # writes config/openapi_routes.json
 Commit it, and run it again after changing a route or adding, renaming or removing a schema file. In CI:
 
 ```sh
-bin/rails action_controller_openapi:routes && git diff --exit-code config/openapi_routes.json
+bin/rails action_controller_openapi:routes:check
 ```
 
-The first time, `git add` the file before relying on that check: `git diff` ignores untracked files.
+It writes nothing, and fails if the file is missing or out of date. Skipped routes are only warnings.
 
 A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning. Of an action's several routes, the one whose `{names}` are the schema's path parameters is taken; where more than one fits, there is a type error. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
 

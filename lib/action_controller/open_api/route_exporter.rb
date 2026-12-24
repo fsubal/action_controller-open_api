@@ -27,7 +27,34 @@ module ActionController
         "#{JSON.pretty_generate(as_json)}\n"
       end
 
+      # What is out of date in `text`, the routes file as it is, or nil where there is none.
+      # Only the content counts, so that a formatter may have its way with the file.
+      def differences(text)
+        return ["it does not exist"] unless text
+
+        current = parse(text)
+        return ["it is not a routes file of version #{VERSION}"] unless current
+
+        (current.keys | @routes.keys).sort.reject { |file| current[file] == @routes[file] }.map do |file|
+          "#{file}: #{describe(current[file])} in the file, #{describe(@routes[file])} in the application"
+        end
+      end
+
       private
+
+      def parse(text)
+        json = JSON.parse(text)
+        json["routes"] if json.is_a?(Hash) && json["version"] == VERSION && json["routes"].is_a?(Hash)
+      rescue JSON::ParserError
+        nil
+      end
+
+      def describe(routes)
+        return "no route" if routes.nil? || routes == []
+        return routes.to_json unless routes.is_a?(Array) && routes.all?(Hash)
+
+        routes.map { |route| "#{route["method"]} #{route["path"]}" }.join(", ")
+      end
 
       def build_routes(finder, inspector)
         routes = finder.find_all.each_with_object({}) do |entry, result|

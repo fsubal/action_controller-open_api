@@ -480,6 +480,8 @@ As a prototype feature, you can also export the path and HTTP method of each sch
 bin/rails action_controller_openapi:routes
 ```
 
+In CI, `bin/rails action_controller_openapi:routes:check` fails if the file is out of date.
+
 The TypeScript client can then [infer each endpoint's route](packages/content-mapper/README.md#paths-and-methods-from-the-routes) from that file instead of requiring you to repeat the path and method. See [`packages/content-mapper/README.md`](packages/content-mapper/README.md) for setup details and limitations.
 
 ## Agent Skill

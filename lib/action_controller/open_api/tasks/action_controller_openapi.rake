@@ -74,8 +74,7 @@ namespace :action_controller_openapi do
     $stdout.puts JSON.pretty_generate(operation)
   end
 
-  desc "Write the paths and methods of every schema file to config/openapi_routes.json, for the TypeScript content mapper"
-  task routes: :environment do
+  route_exporter = lambda do
     exporter = ActionController::OpenApi::RouteExporter.new(
       root: Rails.root,
       view_paths: ActionController::Base.view_paths.map(&:to_path)
@@ -83,10 +82,28 @@ namespace :action_controller_openapi do
     exporter.skipped.each do |file, reasons|
       reasons.each { |reason| warn "[action_controller-open_api] Skipped a route of #{file}: #{reason}" }
     end
+    exporter
+  end
 
+  desc "Write the paths and methods of every schema file to config/openapi_routes.json, for the TypeScript content mapper"
+  task routes: :environment do
     path = Rails.root.join(ActionController::OpenApi::RouteExporter::FILE)
-    File.write(path, exporter.to_json)
+    File.write(path, route_exporter.call.to_json)
     puts "Written: #{path}"
+  end
+
+  namespace :routes do
+    desc "Fail if config/openapi_routes.json is out of date, without writing it"
+    task check: :environment do
+      path = Rails.root.join(ActionController::OpenApi::RouteExporter::FILE)
+      differences = route_exporter.call.differences(path.exist? ? path.read : nil)
+      if differences.any?
+        abort "#{path} is out of date:\n#{differences.map { |line| "  #{line}\n" }.join}" \
+              "Run `bin/rails action_controller_openapi:routes` and commit the file."
+      end
+
+      puts "Up to date: #{path}"
+    end
   end
 
   desc "Precompile OpenAPI document and Redoc HTML to public/openapi/"
