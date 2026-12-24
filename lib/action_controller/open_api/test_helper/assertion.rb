@@ -12,21 +12,24 @@ module ActionController
         end
 
         def call
+          message = failure_message
+          fail!(message) if message
+        end
+
+        # Returns nil if the response conforms to the schema
+        def failure_message
           unless controller_path && action_name
-            fail!(
-              "Could not determine controller/action from the request. " \
-              "Make sure the request has been dispatched through Rails routing."
-            )
+            return "Could not determine controller/action from the request. " \
+                   "Make sure the request has been dispatched through Rails routing."
           end
 
           unless schema
-            fail!(
-              "No OpenAPI schema found for #{controller_path}##{action_name}. " \
-              "Expected file at #{SchemaFile.expected_path(controller_path, action_name)}"
-            )
+            return "No OpenAPI schema found for #{controller_path}##{action_name}. " \
+                   "Expected file at #{SchemaFile.expected_path(controller_path, action_name)}"
           end
 
           ResponseValidator.new(schema).validate!(response)
+          nil
         rescue ResponseValidationError => e
           message = "Response does not conform to OpenAPI schema for #{controller_path}##{action_name}:\n"
 
@@ -34,7 +37,7 @@ module ActionController
             message += "  - #{error["error"] || error[:error]}\n"
           end
 
-          fail!(message)
+          message
         end
 
         private
