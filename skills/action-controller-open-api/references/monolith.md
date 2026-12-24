@@ -18,6 +18,12 @@ export const { fromOperation } = createClient({
 - No `baseUrl`: requests go to the same origin, with the session cookie.
 - Keep `headers` a function. A token read once goes stale when Turbo replaces the page or the session is reset, and Rails answers 422.
 - The client sends `Accept: application/json` where the schema has a JSON response, so one action can serve both with `respond_to`. The schema describes the JSON only.
+- **Where actions serve HTML too, validate JSON requests only.** The gem parses every response whose status has an `application/json` schema, so an HTML page raises `ResponseValidationError`. Add the format to the condition in SKILL.md:
+
+  ```ruby
+  around_action :validate_by_openapi_schema!, if: -> { Rails.env.local? && request.format.json? }
+  ```
+
 - If a `before_action` redirects to a sign-in page, `fetch` follows it and gets HTML with status 200, and parsing the JSON fails. Answer JSON requests with a 401, and declare it.
 - If the app is mounted under a prefix (`relative_url_root`), the routes file doesn't have it: pass it as `baseUrl`.
 

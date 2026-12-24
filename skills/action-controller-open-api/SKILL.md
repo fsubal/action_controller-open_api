@@ -92,6 +92,7 @@ end
 
 - Edits to schema files take effect on the next request where code reloading is on (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), as in development by default. Elsewhere the gem caches each one for the life of the process, "no such file" too, so restart after a change.
 - **A `rescue_from` for `ResponseValidationError` must `render`.** The gem discards the action's response and sets the status to 500 before raising, so a handler that only logs sends an empty 500. In development and test, leaving the error unrescued shows it best.
+- If an action also renders HTML, add `&& request.format.json?` to the condition. The gem doesn't look at the response's content type, so the HTML would fail as invalid JSON.
 - A response rendered by a `rescue_from`, such as a 404 for `RecordNotFound`, is **not** validated: the exception skips the check. Cover those with a request spec.
 - If validation is off in production, invalid requests reach the action there. Turn it on for requests you rely on it for, or validate in the model as usual.
 - `openapi_params` permits path parameters too, so `id` is among them: `user.update!(openapi_params.except(:id))`.
