@@ -63,12 +63,12 @@ All gem code lives under `lib/action_controller/open_api/`:
 | `parameter_coercion.rb` | Coerces string values from URLs, headers, and forms into the `integer`, `number`, `boolean`, or `array` types required by the schema (leaving invalid strings intact for validation to reject). |
 | `request_validator.rb` | Validates `query`, `path`, `header`, and `cookie` parameters and the request body against JSON Schema 2020-12 via `json_schemer`. |
 | `response_validator.rb` | Verifies the response status (exact code, wildcard like `4XX`, or `default`) and validates JSON response bodies against JSON Schema 2020-12 via `json_schemer`. |
-| `action_parameter.rb` | Converts an action's `requestBody` properties and `query` parameters into a Rails `params.permit(...)` list, raising `RecursiveSchemaError` on self-referential schemas. |
+| `action_parameter.rb` | Keeps what an action's `requestBody` properties and `query` parameters declare of the request's values, as permitted `ActionController::Parameters`. |
 | `route_inspector.rb` | Finds the first matching route in `Rails.application.routes.routes`, converts `:id` segments to `{id}`, and checks whether `DocumentPage::Engine` is mounted at a path. |
 | `route_exporter.rb` | Pairs every application schema file with its route and writes `config/openapi_routes.json` for the TypeScript content mapper. |
 | `component_schemas.rb` | Gathers `$defs` from all schema files into `components/schemas`, deduplicating identical schemas, qualifying conflicts with the action name, sanitizing component names, and updating `$ref` and `discriminator.mapping` targets. |
 | `document_builder.rb` | Assembles schema files, routes, `info`, and `security_schemes` into an OpenAPI `3.1.0` document. |
-| `errors.rb` | Defines `Error`, `RequestValidationError`, `ResponseValidationError`, `MissingSchemaError`, `RecursiveSchemaError`, and `InvalidSchemaFileError`. |
+| `errors.rb` | Defines `Error`, `RequestValidationError`, `ResponseValidationError`, `MissingSchemaError`, and `InvalidSchemaFileError`. |
 | `test_helper.rb` / `test_helper/assertion.rb` | Implements `assert_response_conforms_to_openapi_schema` for Minitest and RSpec. |
 | `rspec.rb` | Defines the `conform_to_openapi_schema` RSpec matcher and includes `TestHelper` in `type: :request` specs. |
 | `document_page/` | Mountable Rails Engine (`ActionController::OpenApi::DocumentPage::Engine`) serving `openapi.json` and the Redoc UI page. |
@@ -111,18 +111,17 @@ When `ResponseValidationError` is raised and the response is not already committ
 
 ### Strong Parameters (`ActionParameter`)
 
-`ActionParameter#body_permit_list` picks the `requestBody` schema matching the request's media type (falling back to JSON, then form), and `#query_permit_list` takes the `query` parameters. The two are kept apart because only the body holds attributes to assign (`item.update!(openapi_body_params)`).
+`ActionParameter#permit_body` picks the `requestBody` schema matching the request's media type (falling back to JSON, then form), and `#permit_query` takes the `query` parameters. The two are kept apart because only the body holds attributes to assign (`item.update!(openapi_body_params)`).
 
-`openapi_body_params` and `openapi_query_params` apply these lists to `request.request_parameters` and `request.query_parameters` rather than to `params`, where Rails merges path, query, and body: a path `id` would otherwise replace the `id` that a body schema declares. There is no counterpart for `path` parameters, which are read one at a time (`params[:id]`).
+`openapi_body_params` and `openapi_query_params` pass them `request.request_parameters` and `request.query_parameters` rather than `params`, where Rails merges path, query, and body: a path `id` would otherwise replace the `id` that a body schema declares. There is no counterpart for `path` parameters, which are read one at a time (`params[:id]`).
 
-Using `ApplicableSchemas`, it combines properties from `$ref`, `allOf`, `anyOf`, and `oneOf` and maps JSON Schema shapes to Rails permit syntax:
+`ActionParameter` does not build a list for Rails' `permit` (or `expect`), which can express neither arrays of arrays, nor arrays of free-form objects, nor schemas that refer to themselves. It walks the values along with the schema, copies what is declared, and calls `permit!` on the copy. The values end the recursion, so a recursive schema needs no special case. At each level `ApplicableSchemas` combines `$ref`, `allOf`, `anyOf`, and `oneOf`:
 
-- Scalars → `:key`
-- Arrays of scalars → `{ key: [] }`
-- Objects and arrays of objects → `{ key: [nested...] }`
-- Free-form objects (no `properties`, or with `additionalProperties`) → `{ key: {} }`
+- Hashes are kept where the schema has `type: object` or `properties`, with the declared properties only. Free-form objects (no `properties`, or with `additionalProperties`) keep every key.
+- Arrays are kept where the schema has `type: array`, and each item is filtered by `items`.
+- Scalars are kept unless the schema allows only objects or arrays. As in `permit`, only the classes in `PERMITTED_SCALAR_TYPES` count, and `written_on(1i)` counts as `written_on`.
 
-If a schema also allows null or a scalar alongside an object or array, `:key` is included too so `permit` does not strip the scalar/null value. Outer object schema sets are tracked to detect cycles and raise `RecursiveSchemaError` instead of crashing with `SystemStackError`.
+This does not rely on validation, which an action may not use. Values are not checked against the declared scalar type or converted. Dropped keys are logged or raise, by `action_on_unpermitted_parameters`, as with `permit`.
 
 ### Document Generation, Redoc, and Route Export
 

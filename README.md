@@ -252,7 +252,8 @@ end
 - When `requestBody.content` declares multiple media types, `openapi_body_params` uses the schema matching the current request's media type (falling back to JSON, then form).
 - **Path parameters are in neither.** Read them from `params` (for example, `Item.new(user_id: params[:user_id], **openapi_body_params)`).
 - **Values come from the request, not from `params`,** so a path `id` never stands in for one in the body. Changes that a `before_action` makes to `params` are not reflected either.
-- **Limitations:** Because Rails' `permit` cannot express them, items inside an array of arrays or an array of free-form objects are dropped—read those from `params`. Recursive schemas (such as a comment with nested replies) raise `RecursiveSchemaError`; call `params.permit` directly for those actions. Validation itself has no recursion limit.
+- Follows the schema to any depth, including arrays of arrays, arrays of free-form objects, and recursive schemas (such as a comment with nested replies).
+- **Undeclared keys are dropped,** and so are values whose shape differs from the schema, such as a hash where it declares an array. `config.action_controller.action_on_unpermitted_parameters` applies to both, as it does to `permit`. At the top level of the body only declared `properties` are kept, even if the schema has `additionalProperties`.
 
 ### 4. Handle validation errors
 
@@ -261,7 +262,6 @@ All exceptions raised by the gem inherit from `ActionController::OpenApi::Error`
 - `ActionController::OpenApi::RequestValidationError` — invalid parameters or request body (exposes `#validation_errors`)
 - `ActionController::OpenApi::ResponseValidationError` — response body does not match the schema, or its status/media type is undeclared (exposes `#validation_errors`)
 - `ActionController::OpenApi::MissingSchemaError` — `openapi_body_params` or `openapi_query_params` was called for an action without a schema file
-- `ActionController::OpenApi::RecursiveSchemaError` — `openapi_body_params` or `openapi_query_params` was called for a schema that references itself
 - `ActionController::OpenApi::InvalidSchemaFileError` — a schema file could not be parsed (the message names the file)
 
 Unless you rescue `RequestValidationError` and `ResponseValidationError`, Rails responds to both with a `500`. Rescue at least `RequestValidationError`:
