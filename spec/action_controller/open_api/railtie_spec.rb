@@ -3,6 +3,13 @@ require "rails"
 require "action_controller/open_api/railtie"
 
 RSpec.describe ActionController::OpenApi::Railtie do
+  it "answers a refused request with 400, and leaves the server's own errors at 500" do
+    responses = described_class.config.action_dispatch.rescue_responses
+
+    expect(responses[ActionController::OpenApi::RequestValidationError.name]).to eq :bad_request
+    expect(responses).not_to include(ActionController::OpenApi::ResponseValidationError.name)
+  end
+
   describe "the initializer" do
     def resolver_for(cache_classes:)
       controller_class = Class.new

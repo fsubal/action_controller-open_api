@@ -264,7 +264,7 @@ All exceptions raised by the gem inherit from `ActionController::OpenApi::Error`
 - `ActionController::OpenApi::MissingSchemaError` — `openapi_body_params` or `openapi_query_params` was called for an action without a schema file
 - `ActionController::OpenApi::InvalidSchemaFileError` — a schema file could not be parsed (the message names the file)
 
-Unless you rescue `RequestValidationError` and `ResponseValidationError`, Rails responds to both with a `500`. Rescue at least `RequestValidationError`:
+Unless you rescue them, Rails responds to `RequestValidationError` with a `400` and to the others with a `500`. The `400` doesn't say what was wrong with the request, so rescue `RequestValidationError` to tell the client:
 
 ```ruby
 class ApplicationController < ActionController::Base
@@ -281,8 +281,9 @@ end
 
 > **Security note:** Do **not** render `e.validation_errors` directly. Alongside the `"error"` message, each entry contains a `"details"` hash that may include rejected input values (such as passwords or private fields) and the entire schema. For response validation errors, log the details on the server and return a generic error message to clients.
 
-Two more behaviors to keep in mind:
+More behaviors to keep in mind:
 
+- **The default `400`:** It is an entry in `config.action_dispatch.rescue_responses`, which you can override (`config.action_dispatch.rescue_responses["ActionController::OpenApi::RequestValidationError"] = :unprocessable_entity`). In request tests with `config.action_dispatch.show_exceptions = :rescuable` (the default for new apps since Rails 7.1), an invalid request therefore returns the `400` instead of raising in the test.
 - **Discarded responses:** When response validation fails, the gem clears the response the action already rendered (body, `Content-Type`, and `Location`) and sets the status to `500` before raising `ResponseValidationError`. This lets a `rescue_from` handler call `render` without hitting a double-render error. However, a handler that only logs and renders nothing will send an **empty 500 response** rather than the original body. Already-committed/streaming responses (`ActionController::Live`) are left untouched. In development and test, leaving `ResponseValidationError` unrescued usually gives the clearest feedback.
 - **Exceptions in actions:** Responses rendered inside a controller's own `rescue_from` handler (such as a `404` for `ActiveRecord::RecordNotFound`) bypass the response validator. Cover those responses with request tests.
 

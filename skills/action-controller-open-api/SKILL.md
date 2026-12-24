@@ -93,6 +93,7 @@ end
 ```
 
 - Edits to schema files take effect on the next request where code reloading is on (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), as in development by default. Elsewhere the gem caches each one for the life of the process, "no such file" too, so restart after a change.
+- Without the `rescue_from`, an invalid request still gets a 400, but not the reasons. In request specs with `show_exceptions = :rescuable` it is that 400, not an exception.
 - **A `rescue_from` for `ResponseValidationError` must `render`.** The gem discards the action's response and sets the status to 500 before raising, so a handler that only logs sends an empty 500. In development and test, leaving the error unrescued shows it best.
 - An action that also renders HTML needs nothing for a browser's page view, but HTML in reply to `Accept: application/json` or `*/*` raises, as does an HTML form post whose media type isn't declared. See [monolith.md](references/monolith.md#actions-that-also-serve-html).
 - A response rendered by a `rescue_from`, such as a 404 for `RecordNotFound`, is **not** validated: the exception skips the check. Cover those with a request spec.
