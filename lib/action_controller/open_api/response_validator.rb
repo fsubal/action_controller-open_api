@@ -8,7 +8,11 @@ module ActionController
         @defs = schema["$defs"] || {}
       end
 
-      def validate!(response)
+      # A response in a media type that the schema doesn't declare is an error,
+      # unless it is one of `requested_formats` (`request.formats`): then the
+      # client asked for e.g. the HTML side of a `respond_to`, which an API
+      # schema need not mention.
+      def validate!(response, requested_formats: [])
         responses = schema["responses"]
         return unless responses
 
@@ -21,11 +25,13 @@ module ActionController
 
         json_schema = content.dig("application/json", "schema")
         return unless json_schema
+        return if MediaType.declared_besides_json?(content, response.media_type)
+        return if requested_non_json?(response.media_type, requested_formats)
 
         body = begin
           JSON.parse(response.body)
         rescue JSON::ParserError => e
-          raise ResponseValidationError, [{ "error" => "Invalid JSON in response body: #{e.message}" }]
+          raise ResponseValidationError, [{ "error" => invalid_json_message(response.media_type, e) }]
         end
 
         errors = validate_with_json_schemer(body, json_schema)
@@ -33,6 +39,21 @@ module ActionController
       end
 
       private
+
+      # `*/*` is not a request for any type in particular. It is what `fetch`
+      # sends by default, so HTML in reply to it is still reported.
+      def requested_non_json?(media_type, requested_formats)
+        return false if media_type.nil? || MediaType.json?(media_type)
+
+        requested_formats.any? { |format| format == media_type }
+      end
+
+      def invalid_json_message(media_type, error)
+        message = "Invalid JSON in response body: #{error.message}"
+        return message if media_type.nil? || MediaType.json?(media_type)
+
+        "#{message} (the response is #{media_type}, which the schema does not declare)"
+      end
 
       def find_response_schema(responses, status)
         responses[status] ||

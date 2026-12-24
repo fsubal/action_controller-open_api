@@ -1,6 +1,8 @@
 module ActionController
   module OpenApi
     class RequestValidator
+      FORM_MEDIA_TYPES = ["application/x-www-form-urlencoded", "multipart/form-data"].freeze
+
       attr_reader :schema
 
       def initialize(schema)
@@ -91,9 +93,14 @@ module ActionController
         content = request_body["content"]
         return [] unless content
 
-        if (json_schema = content.dig("application/json", "schema"))
+        json_schema = content.dig("application/json", "schema")
+        form_schema = content.dig("multipart/form-data", "schema")
+
+        # A media type that is not declared is still validated as JSON. The client
+        # chooses it, so skipping would let any client avoid validation.
+        if json_schema && !MediaType.declared_besides_json?(content, request.media_type)
           validate_json_body(request, json_schema)
-        elsif (form_schema = content.dig("multipart/form-data", "schema"))
+        elsif form_schema && (json_schema.nil? || request.media_type == "multipart/form-data")
           validate_form_body(request, form_schema)
         else
           []
@@ -101,13 +108,30 @@ module ActionController
       end
 
       def validate_json_body(request, json_schema)
+        if form_submitted?(request)
+          return [{ "error" => "Request body is #{request.media_type}, which the schema does not declare" }]
+        end
+
         # Rack 3 allows `rack.input` to be nil when there is no body.
         raw = request.body&.read.to_s
         request.body&.rewind
         body = JSON.parse(raw.empty? ? "{}" : raw)
         validate_with_json_schemer(body, json_schema)
       rescue JSON::ParserError => e
-        [{ "error" => "Invalid JSON in request body: #{e.message}" }]
+        [{ "error" => invalid_json_message(request.media_type, e) }]
+      end
+
+      # Rails may have read a form's body already, which then looks empty here and
+      # would pass as `{}`. Clients also send these types with no body at all.
+      def form_submitted?(request)
+        FORM_MEDIA_TYPES.include?(request.media_type) && request.request_parameters.any?
+      end
+
+      def invalid_json_message(media_type, error)
+        message = "Invalid JSON in request body: #{error.message}"
+        return message if media_type.to_s.empty? || MediaType.json?(media_type)
+
+        "#{message} (the request is #{media_type}, which the schema does not declare)"
       end
 
       def validate_form_body(request, form_schema)

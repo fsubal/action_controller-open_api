@@ -132,6 +132,28 @@ end
 
 Where code reloading is enabled (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), schema files are read on every request, so edits take effect without restarting the server. Otherwise each schema is read once and cached until the process restarts.
 
+#### Actions that also serve HTML
+
+Only JSON is validated against an `application/json` schema. What happens to other media types depends on whether the schema's `content` declares them:
+
+| | Declared | Not declared |
+| --- | --- | --- |
+| Response | Not validated | Raises, unless the client requested that type |
+| Request body | `multipart/form-data` is validated against its own schema, others are not validated | Raises |
+
+So the HTML page of a `respond_to` action needs nothing in the schema when a browser opens it. A client that sends `Accept: application/json` or `*/*` (the default of `fetch`) and gets HTML does raise, because the action may be returning HTML by mistake. The [test helper](#testing) doesn't look at what was requested: it fails on every undeclared media type.
+
+If an action also accepts HTML form posts, declare them. Forms are not skipped automatically, since any client could then avoid validation by changing its `Content-Type`:
+
+```json
+"requestBody": {
+  "content": {
+    "application/json": { "schema": { "type": "object" } },
+    "application/x-www-form-urlencoded": {}
+  }
+}
+```
+
 ### 3. Use `openapi_params` for strong parameters
 
 `openapi_params` is available in every controller action. It derives a `params.permit(...)` call directly from the schema's `requestBody` properties and `query` parameters — no manual permit list needed:
