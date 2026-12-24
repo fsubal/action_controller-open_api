@@ -12,16 +12,8 @@ A Rails gem that lets you place OpenAPI 3.1 operation schema files next to your 
 
 ## Installation
 
-The gem is not published on RubyGems yet. Add it to your `Gemfile` from GitHub:
-
-```ruby
-gem "action_controller-open_api", github: "fsubal/action_controller-open_api"
-```
-
-Then run:
-
 ```bash
-bundle install
+bundle add action_controller-open_api
 ```
 
 ## Usage
@@ -472,7 +464,7 @@ end
 
 ## TypeScript Integration
 
-This repository includes an optional npm package, [`packages/content-mapper`](packages/content-mapper) (not published to npm yet). It uses TypeScript 7.1's content mapper feature so your frontend can import `.schema.yaml`, `.schema.yml`, and `.schema.jsonc` files directly as typed modules—with no code generation step—and call endpoints through a lightweight typed `fetch` client.
+The optional npm package [`action-controller-open-api`](packages/content-mapper) (`npm install action-controller-open-api`) uses TypeScript 7.1's content mapper feature so your frontend can import `.schema.yaml`, `.schema.yml`, and `.schema.jsonc` files directly as typed modules—with no code generation step—and call endpoints through a lightweight typed `fetch` client.
 
 You can also export the path and HTTP method of each schema file to `config/openapi_routes.json`:
 

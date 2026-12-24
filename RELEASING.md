@@ -11,7 +11,7 @@ Both use trusted publishing, so the repository holds no API key or token. A publ
 
 ## Each release
 
-1. In a pull request, raise the version and, for the gem, name it in `CHANGELOG.md`. For the npm package:
+1. In a pull request, raise the version and, for the gem, give it a section with the day's date in `CHANGELOG.md`. For the npm package:
 
    ```sh
    cd packages/content-mapper

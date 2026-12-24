@@ -1,8 +1,13 @@
 # action-controller-open-api
 
-Import the operation schemas of [action_controller-open_api](../../README.md) from TypeScript, typed, with no code generation. The package is a [content mapper](https://github.com/microsoft/TypeScript/blob/main/docs/content_mappers/impl_content_mappers.md) for TypeScript 7.1 and a small typed `fetch` client.
+Import the operation schemas of [action_controller-open_api](https://github.com/fsubal/action_controller-open_api) from TypeScript, typed, with no code generation. The package is a [content mapper](https://github.com/microsoft/TypeScript/blob/main/docs/content_mappers/impl_content_mappers.md) for TypeScript 7.1 and a small typed `fetch` client.
 
-It is not published to npm yet, and its name may change.
+```sh
+npm install action-controller-open-api
+npm install -D typescript@^7.1.2
+```
+
+It needs Node 22.18 or later.
 
 ```ts
 // app/frontend/api.ts
