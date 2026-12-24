@@ -1,11 +1,12 @@
 require "spec_helper"
 require "tmpdir"
+require "action_dispatch"
 
 RSpec.describe ActionController::OpenApi::ResponseValidator do
   let(:validator) { described_class.new }
 
-  def mock_response(status:, body:)
-    double("response", status: status, body: body)
+  def mock_response(status:, body:, media_type: "application/json")
+    double("response", status: status, body: body, media_type: media_type)
   end
 
   describe "#validate!" do
@@ -151,9 +152,61 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
           }
         }
       }
-      response = mock_response(status: 200, body: "<html></html>")
+      response = mock_response(status: 200, body: "<html></html>", media_type: "text/html")
 
       expect { described_class.new(schema).validate!(response) }.not_to raise_error
+    end
+  end
+
+  describe "media types" do
+    def schema_declaring(*others)
+      json = { "application/json" => { "schema" => { "type" => "object", "required" => ["id"] } } }
+      { "responses" => { "200" => { "content" => others.to_h { |type| [type, {}] }.merge(json) } } }
+    end
+
+    def validate(schema, media_type:, body: "<html></html>", requested: [])
+      response = mock_response(status: 200, body: body, media_type: media_type)
+      described_class.new(schema).validate!(response, requested_formats: requested.map { |type| Mime::Type.lookup(type) })
+    end
+
+    it "skips a non-JSON response that the schema declares" do
+      ["text/html", "Text/HTML; charset=utf-8", "text/*", "*/*"].each do |declared|
+        expect { validate(schema_declaring(declared), media_type: "text/html") }.not_to raise_error
+      end
+    end
+
+    it "still validates a JSON response when other media types are declared" do
+      expect { validate(schema_declaring("text/html", "*/*"), media_type: "application/json", body: "{}") }
+        .to raise_error(ActionController::OpenApi::ResponseValidationError)
+    end
+
+    it "raises on an undeclared non-JSON response, naming its media type" do
+      expect { validate(schema_declaring, media_type: "text/html") }
+        .to raise_error(ActionController::OpenApi::ResponseValidationError, %r{Invalid JSON.*text/html})
+    end
+
+    it "skips an undeclared non-JSON response that the client requested" do
+      expect { validate(schema_declaring, media_type: "text/html", requested: ["text/html"]) }.not_to raise_error
+    end
+
+    it "raises when the client requested another media type, or any" do
+      ["application/json", "*/*"].each do |requested|
+        expect { validate(schema_declaring, media_type: "text/html", requested: [requested]) }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError)
+      end
+    end
+
+    it "validates JSON whatever the client requested" do
+      expect { validate(schema_declaring, media_type: "application/json", body: "{}", requested: ["text/html"]) }
+        .to raise_error(ActionController::OpenApi::ResponseValidationError)
+    end
+
+    it "validates undeclared +json responses against the application/json schema" do
+      type = "application/vnd.api+json"
+
+      expect { validate(schema_declaring, media_type: type, body: "{}", requested: [type]) }
+        .to raise_error(ActionController::OpenApi::ResponseValidationError)
+      expect { validate(schema_declaring(type), media_type: type, body: "{}") }.not_to raise_error
     end
   end
 
