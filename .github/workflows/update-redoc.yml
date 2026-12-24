@@ -1,0 +1,70 @@
+# Opens a pull request that updates the Redoc of the document page, which Dependabot can't: the gem
+# has only its URL and hash. Needs "Allow GitHub Actions to create and approve pull requests"
+# (Settings → Actions → General).
+name: Update Redoc
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: update-redoc
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3"
+
+      # Without the Rakefile, so that no gem runs where the token can write.
+      - run: rake --rakefile rakelib/redoc.rake --rakelibdir none redoc:update
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then exit 0; fi
+
+          version=$(grep -oE 'redoc@[0-9.]+' lib/action_controller/open_api.rb | cut -d@ -f2)
+          title="Update Redoc to $version"
+          branch=update-redoc
+
+          # Also a closed one, which means that this version is not wanted.
+          if gh pr list --head "$branch" --state all --limit 100 --json title --jq '.[].title' | grep -qxF "$title"; then
+            echo "A pull request for Redoc $version exists already"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "$title"
+          git push --force origin "$branch"
+
+          cat > "$RUNNER_TEMP/body.md" <<'BODY'
+          Release notes: https://github.com/Redocly/redoc/releases
+
+          The hash is that of the file in the npm package, and jsDelivr serves the same file.
+
+          - [ ] No test opens the page, so look at `/openapi` with `rake dummy:server`
+          - [ ] CI starts once you select "Approve workflows to run"
+          BODY
+
+          if [ "$(gh pr list --head "$branch" --state open --json number --jq length)" = 0 ]; then
+            gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr edit "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

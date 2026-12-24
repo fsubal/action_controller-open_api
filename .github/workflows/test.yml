@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main]
   workflow_call: # by the release workflows
+  schedule:
+    - cron: "30 0 * * 1" # The gem has no Gemfile.lock, so a new version of a dependency can break it at any time.
 
 jobs:
   test:

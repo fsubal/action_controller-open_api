@@ -28,7 +28,7 @@ require "action_controller/open_api/railtie" if defined?(Rails::Railtie)
 module ActionController
   module OpenApi
     # An exact version, as the pages are written for Redoc 3: version 2 is loaded in
-    # another way. Change the hash with it (`openssl dgst -sha384 -binary | base64`).
+    # another way. `rake redoc:update` changes the URL, the hash and the documents.
     REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@3.4.2/bundles/redoc.standalone.js".freeze
     REDOC_JS_INTEGRITY = "sha384-1KVnbECiaS0hgly5W5c0WSz8Lhq3/yfC25R+7iZeq6PMvSFVubjVkWUwkvkYGMzZ".freeze
 
