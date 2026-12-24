@@ -34,7 +34,8 @@ test("scalars, null, enum and const", () => {
   assert.equal(typeOf({ type: "integer" }), "number");
   assert.equal(typeOf({ type: ["integer", "number"] }), "number");
   assert.equal(typeOf({ type: ["string", "null"] }), "(string | null)");
-  assert.equal(typeOf({ type: "string", nullable: true }), "(string | null)");
+  // OpenAPI 3.0's `nullable` is no keyword of 3.1, and the gem rejects null there.
+  assert.equal(typeOf({ type: "string", nullable: true }), "string");
   assert.equal(typeOf({ type: "string", enum: ["a", "b"] }), '("a" | "b")');
   assert.equal(typeOf({ const: 1 }), "1");
   assert.equal(typeOf({}), "unknown");

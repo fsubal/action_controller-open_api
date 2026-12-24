@@ -298,4 +298,30 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
       expect { described_class.new(schema).validate!(response) }.not_to raise_error
     end
   end
+
+  describe "OpenAPI 3.1 schemas" do
+    def expect_validation(property, value)
+      schema = { "responses" => { "200" => { "content" => { "application/json" => { "schema" => { "properties" => { "a" => property } } } } } } }
+      response = mock_response(status: 200, body: JSON.generate("a" => value))
+
+      expect { described_class.new(schema).validate!(response) }
+    end
+
+    it "accepts null for a type that includes it" do
+      expect_validation({ "type" => ["string", "null"] }, nil).not_to raise_error
+    end
+
+    it "reads exclusiveMinimum as a number" do
+      expect_validation({ "exclusiveMinimum" => 0 }, 1).not_to raise_error
+      expect_validation({ "exclusiveMinimum" => 0 }, 0).to raise_error(ActionController::OpenApi::ResponseValidationError)
+    end
+
+    it "keeps to the dialect when the application configures another" do
+      allow(JSONSchemer.configuration).to receive(:meta_schema).and_return(JSONSchemer.openapi30)
+
+      expect_validation({ "type" => ["string", "null"] }, nil).not_to raise_error
+      expect_validation({ "type" => "string", "nullable" => true }, nil)
+        .to raise_error(ActionController::OpenApi::ResponseValidationError)
+    end
+  end
 end

@@ -71,6 +71,7 @@ $defs:
 ```
 
 - **Use `.schema.yaml` or `.schema.jsonc`, not `.schema.json`.** TypeScript gives `.json` files to no mapper, so the import is the raw JSON, and `fromOperation` rejects it. If both exist for one action, the gem reads the `.json`.
+- **Schemas are OpenAPI 3.1** (JSON Schema 2020-12). Write `type: [string, "null"]`, not `nullable: true`, which is ignored, and `exclusiveMinimum: 0`, not `exclusiveMinimum: true`, which raises an `ArgumentError`.
 - The leading underscore is required: `_show`, not `show`.
 - **List `required`.** A property that isn't in it is `T | undefined` in TypeScript, and Rails won't notice when it is missing.
 - **Declare every status the action returns**, errors included. The client rejects with `UnexpectedStatusError` on any other. `4XX` and `default` work.

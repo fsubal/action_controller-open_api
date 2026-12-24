@@ -47,7 +47,7 @@ URLパラメータやリクエストボディがおかしい場合は bad_reques
 
 ### スキーマの書き方
 
-基本的には https://swagger.io/docs/specification/v3_0/paths-and-operations/ に沿ってください。
+基本的には OpenAPI 3.1 の [Operation Object](https://spec.openapis.org/oas/v3.1.0#operation-object) に沿ってください。
 
 おすすめの手順としては
 

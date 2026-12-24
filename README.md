@@ -34,7 +34,16 @@ app/
 
 `.schema.jsonc` is JSON that may contain `//` and `/* */` comments and trailing commas. If an action has several schema files, `.schema.json` wins, then `.schema.jsonc`, `.schema.yaml` and `.schema.yml`.
 
-Each schema file describes the **operation** for that controller action — parameters, request body, and responses — following the [OpenAPI 3.0 Operation Object](https://swagger.io/docs/specification/v3_0/paths-and-operations/) format. You don't need to specify the path or HTTP method; those are inferred from Rails routes.
+Each schema file describes the **operation** for that controller action — parameters, request body, and responses — following the [OpenAPI 3.1 Operation Object](https://spec.openapis.org/oas/v3.1.0#operation-object) format. You don't need to specify the path or HTTP method; those are inferred from Rails routes.
+
+Schemas are those of OpenAPI 3.1, which are JSON Schema 2020-12. Two keywords of OpenAPI 3.0 differ:
+
+| OpenAPI 3.0 | Write instead |
+| --- | --- |
+| `"type": "string", "nullable": true` | `"type": ["string", "null"]` |
+| `"minimum": 0, "exclusiveMinimum": true` (and `exclusiveMaximum`) | `"exclusiveMinimum": 0` |
+
+`nullable` is ignored, so `null` is rejected. A boolean `exclusiveMinimum` or `exclusiveMaximum` raises an `ArgumentError` when a number is validated.
 
 ```json
 {
@@ -221,7 +230,7 @@ end
 
 ## Document Generation
 
-All `.schema.json` files are collected and combined with route information to produce a complete OpenAPI 3.0.3 document.
+All `.schema.json` files are collected and combined with route information to produce a complete OpenAPI 3.1 document.
 
 ### Mountable Engine (development)
 

@@ -67,7 +67,9 @@ module ActionController
 
       def validate_with_json_schemer(data, schema)
         schemer_schema = @defs.empty? ? schema : schema.merge("$defs" => @defs.merge(schema["$defs"] || {}))
-        schemer = JSONSchemer.schema(schemer_schema)
+        # OpenAPI 3.1 schemas are JSON Schema 2020-12. Named here, so that an
+        # application's own `JSONSchemer.configure` doesn't change the dialect.
+        schemer = JSONSchemer.schema(schemer_schema, meta_schema: JSONSchemer.draft202012)
         schemer.validate(data).map do |error|
           { "error" => error["error"] || error["type"], "details" => error }
         end

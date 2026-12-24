@@ -119,6 +119,7 @@ There is an entry for each other host too: `/esbuild` (also for `Bun.build`), `/
 
 Schemas are read as the gem reads them:
 
+- They are OpenAPI 3.1, so a nullable string is `type: [string, "null"]`. OpenAPI 3.0's `nullable` is ignored.
 - `$ref` resolves `#/$defs/<name>` inside a schema. Any other is an error in the file.
 - YAML is 1.1, so an unquoted `yes` or `off` is a boolean. Aliases and unquoted dates, which the gem refuses, are errors.
 - The body is `application/json`, or else `multipart/form-data`, where a `format: binary` string is a `Blob`.

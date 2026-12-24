@@ -104,8 +104,7 @@ export class Converter {
       if (types.length && !(bare && parts.length)) parts.push(union(types.map((type) => this.#ofType(type, schema, path, scope, form))));
     }
 
-    const type = intersection(parts);
-    return schema.nullable === true ? union([type, "null"]) : type;
+    return intersection(parts);
   }
 
   #reference(ref: string, path: Path, scope: Scope, form: boolean): string {

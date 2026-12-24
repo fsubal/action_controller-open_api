@@ -28,12 +28,12 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
   end
 
   describe "#build" do
-    it "returns a valid OpenAPI 3.0.3 document structure" do
+    it "returns a valid OpenAPI 3.1.0 document structure" do
       with_rails_routes { }
       builder = described_class.new(view_paths: [@tmpdir])
       doc = builder.as_json
 
-      expect(doc["openapi"]).to eq "3.0.3"
+      expect(doc["openapi"]).to eq "3.1.0"
       expect(doc["info"]).to be_a Hash
       expect(doc["paths"]).to be_a Hash
     end
@@ -268,7 +268,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       json = builder.to_json
 
       parsed = JSON.parse(json)
-      expect(parsed["openapi"]).to eq "3.0.3"
+      expect(parsed["openapi"]).to eq "3.1.0"
     end
   end
 end
