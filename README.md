@@ -260,7 +260,12 @@ end
 
 ## Document Generation
 
-All `.schema.json` files are collected and combined with route information to produce a complete OpenAPI 3.1 document.
+All schema files are collected and combined with route information to produce a complete OpenAPI 3.1 document. Every field of an operation is kept, and `operationId` is `items#show` unless you write one.
+
+- `$defs` become `components/schemas`. Files that define the same schema under one name share it. Where the schemas differ, the later one is named after its action, such as `items.show.User`.
+- An optional route segment is left out, so `(/:locale)/items` is `/items`, unless the schema declares its path parameter.
+- An action with several routes has the first one. A route with several methods has an operation for each.
+- `security` can name a scheme, but there is no setting yet to define it under `components/securitySchemes`.
 
 ### Mountable Engine (development)
 
@@ -327,9 +332,11 @@ This outputs:
 - `public/openapi/openapi.json` — The OpenAPI document
 - `public/openapi/index.html` — Redoc HTML page with the spec embedded. It loads [Redoc's JavaScript](#redocs-javascript) as the engine's page does
 
+Rails serves files in `public/` before it looks at routes. **If the engine is mounted at `/openapi` too, these files hide it and don't follow later edits.** Generate them only where you deploy, keep `public/openapi` out of Git, and delete it to see the engine again. The task warns about this.
+
 ### Extracting JSON Schema (for client type generation)
 
-Extract the response or request body JSON Schema from a schema file and pipe it to tools like [quicktype](https://quicktype.io/):
+Extract the response or request body JSON Schema from a schema file, along with the `$defs` it needs, and pipe it to tools like [quicktype](https://quicktype.io/):
 
 ```bash
 # Extract the response schema (defaults to first status code)

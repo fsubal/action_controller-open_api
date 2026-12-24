@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The document page and `precompile`'s HTML load Redoc 2.5.4 from the jsDelivr CDN, with an integrity hash. `config.redoc_js_source` takes a URL or path, and `config.redoc_js_integrity` its hash; `:vendored` and `:cdn` are gone, as is the copy of Redoc in the gem. `:cdn` had stopped working, since it loaded the latest Redoc, now 3
 
 ### Fixed
+- The OpenAPI document keeps every field of an operation, such as `deprecated`, `security` and `operationId`. Only seven were copied
+- References between `$defs`, and to the `$defs` of a single schema, are no longer broken in the document. Different `$defs` of the same name in two files are both kept, where the last one used to replace the others
+- The document has no more invalid paths and methods, such as `(/{locale})/items` and `get|post`
+- `</script>` in a description no longer breaks the HTML that `precompile` writes, and the task warns if its files hide the mounted engine
+- `schema:response` and `schema:request_body` include the `$defs` that the schema refers to, and find `+json` types
 - Strings in forms, and in array, object, nullable, `$ref` and `allOf` parameters, are converted to the `integer`, `number` or `boolean` their schema asks for. They were always refused. `0x1A` and `1_000` are no longer accepted as numbers
 - Arrays of uploaded files are accepted
 - Bodies declared as `application/x-www-form-urlencoded`, as a `+json` type or as `application/json; charset=utf-8` are validated against their schema. They passed unchecked

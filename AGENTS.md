@@ -28,6 +28,8 @@ lib/action_controller/open_api/
 ├── action_parameter.rb     # Derives Rails permit list from OpenAPI schema (used by openapi_params)
 ├── route_inspector.rb      # Maps controller#action → OpenAPI path + method
 ├── route_exporter.rb       # Writes schema file → path + method for the TypeScript client
+├── definitions.rb          # Finds the $defs that a schema refers to
+├── component_schemas.rb    # Turns the $defs of all files into components/schemas
 ├── document_builder.rb     # Assembles full OpenAPI 3.1 document
 ├── errors.rb               # RequestValidationError, ResponseValidationError
 ├── test_helper.rb          # Framework-agnostic test assertion (Minitest + RSpec)

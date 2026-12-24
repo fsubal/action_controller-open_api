@@ -18,6 +18,17 @@ RSpec.describe ActionController::OpenApi::RouteInspector do
     stub_const("Rails", Class.new) unless defined?(Rails)
   end
 
+  describe "#document_page_at?" do
+    it "tells whether the engine is mounted at the path" do
+      engine = stub_const("ActionController::OpenApi::DocumentPage::Engine", Class.new { def self.call(_env); end })
+      with_rails_routes(build_routes { mount engine, at: "/openapi" })
+      inspector = described_class.new
+
+      expect(inspector.document_page_at?("/openapi")).to be true
+      expect(inspector.document_page_at?("/docs")).to be false
+    end
+  end
+
   describe "#find_route" do
     it "finds a simple GET route" do
       routes = build_routes do

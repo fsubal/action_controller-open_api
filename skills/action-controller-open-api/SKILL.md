@@ -132,7 +132,7 @@ A route under an optional segment, such as `scope "(:locale)"`, is skipped with 
 
 ## The documentation page
 
-Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. API-only Rails needs nothing more.
+Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. With both at `/openapi`, the written files hide the engine and go stale: write them only where you deploy. API-only Rails needs nothing more.
 
 - **The visitor's browser loads Redoc 2.5.4 from the jsDelivr CDN**, checked against a hash. Keep this default where the CDN can be reached.
 - Without network access, or where a Content Security Policy blocks jsDelivr, put the file in `public/` and point to it:

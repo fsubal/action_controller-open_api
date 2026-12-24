@@ -2,16 +2,19 @@ module ActionController
   module OpenApi
     class DocumentBuilder
       OPENAPI_VERSION = "3.1.0"
+      METHODS = %w[get put post delete options head patch trace].freeze
 
       def initialize(view_paths:, info: nil, paths: nil)
         @view_paths = view_paths
         @info = info || default_info
+        @components = ComponentSchemas.new
         @paths = paths || build_paths
       end
 
       def as_json
         doc = { "openapi" => OPENAPI_VERSION, "info" => @info, "paths" => @paths }
-        doc["components"] = { "schemas" => @collected_defs } if @collected_defs&.any?
+        schemas = @components.to_h
+        doc["components"] = { "schemas" => schemas } if schemas.any?
         doc
       end
 
@@ -32,7 +35,6 @@ module ActionController
         finder = SchemaFinder.new(@view_paths)
         inspector = RouteInspector.new
         paths = {}
-        @collected_defs = {}
 
         finder.find_all.each do |entry|
           route = inspector.find_route(entry[:controller_path], entry[:action_name])
@@ -41,48 +43,48 @@ module ActionController
           schema = SchemaFile.parse(entry[:path])
           next unless schema
 
-          (schema["$defs"] || {}).each do |name, defn|
-            if @collected_defs.key?(name)
-              warn "[action_controller-open_api] Duplicate $defs key '#{name}' from " \
-                   "#{entry[:controller_path]}##{entry[:action_name]}; overwriting"
-            end
-            @collected_defs[name] = defn
-          end
-
-          operation = build_operation(schema, entry[:controller_path], entry[:action_name])
-
-          paths[route[:path]] ||= {}
-          paths[route[:path]][route[:method]] = operation
+          add_operation(paths, route, schema, entry)
         end
 
         paths
       end
 
-      def build_operation(schema, controller_path, action_name)
-        operation = {}
-        operation["operationId"] = "#{controller_path}##{action_name}"
-        operation["summary"] = schema["summary"] if schema["summary"]
-        operation["description"] = schema["description"] if schema["description"]
-        operation["parameters"] = schema["parameters"] if schema["parameters"]
-        operation["requestBody"] = schema["requestBody"] if schema["requestBody"]
-        operation["responses"] = schema["responses"] if schema["responses"]
-        operation["tags"] = schema["tags"] if schema["tags"]
-        rewrite_refs(operation)
+      def add_operation(paths, route, schema, entry)
+        operation = build_operation(schema, entry[:controller_path], entry[:action_name])
+        path = document_path(route[:path], operation)
+
+        # `match via: [:get, :post]` is one route with both.
+        (route[:method].split("|") & METHODS).each_with_index do |method, index|
+          paths[path] ||= {}
+          # An operationId must be unique in the document.
+          paths[path][method] = index.zero? ? operation : operation.merge("operationId" => "#{operation["operationId"]}_#{method}")
+        end
       end
 
-      def rewrite_refs(obj)
-        case obj
-        when Hash
-          obj.each_with_object({}) do |(k, v), h|
-            h[k] = if k == "$ref" && v.is_a?(String) && v.start_with?("#/$defs/")
-                     v.sub("#/$defs/", "#/components/schemas/")
-                   else
-                     rewrite_refs(v)
-                   end
+      # The whole operation, but for `$defs`, which move to the components.
+      def build_operation(schema, controller_path, action_name)
+        defs = schema["$defs"] || {}
+        action = "#{controller_path}/#{action_name}"
+        @components.add(defs, action)
+
+        operation = @components.rewrite(schema.reject { |key, _| key == "$defs" }, defs, action)
+        { "operationId" => "#{controller_path}##{action_name}" }.merge(operation)
+      end
+
+      # OpenAPI has no optional segments. `(/:locale)/items` becomes `/items`, or
+      # `/{locale}/items` if the schema declares that path parameter.
+      def document_path(path, operation)
+        declared = Array(operation["parameters"]).select { |p| p["in"] == "path" }.map { |p| p["name"] }
+        path = path.gsub(/\*(\w+)/, '{\1}')
+        optional = /\(([^()]*)\)/
+        while path.match?(optional)
+          path = path.gsub(optional) do
+            segment = Regexp.last_match(1)
+            names = segment.scan(/\{(\w+)\}/).flatten
+            names.any? && (names - declared).empty? ? segment : ""
           end
-        when Array then obj.map { |v| rewrite_refs(v) }
-        else obj
         end
+        path.empty? ? "/" : path
       end
     end
   end

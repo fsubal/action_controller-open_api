@@ -22,6 +22,15 @@ module ActionController
         { path: path, method: verb }
       end
 
+      # Whether the document page's engine is mounted at `path`.
+      def document_page_at?(path)
+        @routes.any? do |route|
+          app = route.app
+          app = app.app if app.respond_to?(:app)
+          app == DocumentPage::Engine && route.path.spec.to_s.chomp("/") == path
+        end
+      end
+
       private
 
       def convert_to_openapi_path(path)

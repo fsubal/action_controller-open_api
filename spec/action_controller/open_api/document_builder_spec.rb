@@ -238,25 +238,114 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         expect(operation).not_to have_key("$defs")
       end
 
-      it "warns on duplicate $defs names" do
-        schema_a = {
-          "$defs" => { "Item" => item_def },
-          "responses" => { "200" => {} }
+      def content(schema)
+        { "content" => { "application/json" => { "schema" => schema } } }
+      end
+
+      def ref(name)
+        { "$ref" => "#/$defs/#{name}" }
+      end
+
+      def build(files)
+        files.each { |name, schema| create_schema("items/#{name}.schema.json", JSON.generate(schema)) }
+        with_rails_routes { files.each_key { |name| get "/#{name}", to: "items##{name}" } }
+        described_class.new(view_paths: [@tmpdir]).as_json
+      end
+
+      def response_ref(doc, action)
+        doc["paths"]["/#{action}"]["get"]["responses"]["200"].dig("content", "application/json", "schema", "$ref")
+      end
+
+      it "rewrites references between definitions, also circular ones and a discriminator's" do
+        defs = {
+          "Pet" => { "oneOf" => [ref("Cat")], "discriminator" => { "propertyName" => "kind", "mapping" => { "cat" => "#/$defs/Cat" } } },
+          "Cat" => { "properties" => { "friends" => { "items" => ref("Pet") } } }
         }
-        schema_b = {
-          "$defs" => { "Item" => { "type" => "string" } },
-          "responses" => { "201" => {} }
-        }
-        create_schema("items/index.schema.json", JSON.generate(schema_a))
-        create_schema("items/create.schema.json", JSON.generate(schema_b))
-        with_rails_routes do
-          get "/items", to: "items#index"
-          post "/items", to: "items#create"
+
+        schemas = build("a" => { "$defs" => defs }).dig("components", "schemas")
+
+        expect(schemas["Pet"]["oneOf"]).to eq [{ "$ref" => "#/components/schemas/Cat" }]
+        expect(schemas["Pet"]["discriminator"]["mapping"]).to eq({ "cat" => "#/components/schemas/Cat" })
+        expect(schemas["Cat"]["properties"]["friends"]["items"]).to eq({ "$ref" => "#/components/schemas/Pet" })
+      end
+
+      it "keeps different definitions of one name apart, and shares the same ones" do
+        a = { "$defs" => { "Item" => item_def }, "responses" => { "200" => content(ref("Item")) } }
+        b = { "$defs" => { "Item" => { "type" => "string" } }, "responses" => { "200" => content(ref("Item")) } }
+
+        doc = build("a" => a, "b" => b, "c" => a)
+
+        expect(doc["components"]["schemas"]).to eq({ "Item" => item_def, "items.b.Item" => { "type" => "string" } })
+        expect(%w[a b c].map { |action| response_ref(doc, action) })
+          .to eq ["#/components/schemas/Item", "#/components/schemas/items.b.Item", "#/components/schemas/Item"]
+      end
+
+      it "tells definitions apart by what they refer to" do
+        with_address = lambda do |type|
+          { "$defs" => { "User" => { "properties" => { "address" => ref("Address") } }, "Address" => { "type" => type } },
+            "responses" => { "200" => content(ref("User")) } }
         end
 
-        expect {
-          described_class.new(view_paths: [@tmpdir]).as_json
-        }.to output(/Duplicate \$defs key 'Item'/).to_stderr
+        doc = build("a" => with_address.call("string"), "b" => with_address.call("object"))
+        user = doc["components"]["schemas"][response_ref(doc, "b").split("/").last]
+        address = doc["components"]["schemas"][user["properties"]["address"]["$ref"].split("/").last]
+
+        expect(address).to eq({ "type" => "object" })
+      end
+
+      it "hoists the $defs of a schema, which shadow the operation's" do
+        own = ref("Item").merge("$defs" => { "Item" => { "type" => "integer" } })
+        doc = build("a" => { "$defs" => { "Item" => item_def }, "responses" => { "200" => content(own) } })
+
+        expect(response_ref(doc, "a")).to eq "#/components/schemas/items.a.Item"
+        expect(doc["components"]["schemas"]["items.a.Item"]).to eq({ "type" => "integer" })
+        expect(JSON.generate(doc)).not_to include("$defs")
+      end
+
+      it "names components with the characters that OpenAPI allows" do
+        doc = build("a" => { "$defs" => { "My Item/v1" => item_def }, "responses" => { "200" => content(ref("My Item~1v1")) } })
+
+        expect(response_ref(doc, "a")).to eq "#/components/schemas/My_Item_v1"
+        expect(doc["components"]["schemas"].keys).to eq ["My_Item_v1"]
+      end
+    end
+
+    it "keeps every field of the operation" do
+      schema = { "operationId" => "getItem", "deprecated" => true, "security" => [], "externalDocs" => { "url" => "https://example.com" }, "x-owner" => "me" }
+      create_schema("items/show.schema.json", JSON.generate(schema))
+      with_rails_routes { get "/items/:id", to: "items#show" }
+
+      expect(described_class.new(view_paths: [@tmpdir]).as_json["paths"]["/items/{id}"]["get"]).to eq schema
+    end
+
+    describe "routes that OpenAPI has no direct form for" do
+      def paths_for(schema = {}, &routes)
+        create_schema("items/show.schema.json", JSON.generate(schema))
+        with_rails_routes(&routes)
+        described_class.new(view_paths: [@tmpdir]).as_json["paths"]
+      end
+
+      def path_parameters(*names)
+        { "parameters" => names.map { |name| { "name" => name, "in" => "path", "required" => true } } }
+      end
+
+      it "leaves out an optional segment unless the schema declares its parameter" do
+        routes = proc { get "(/:locale)/items(/:id)", to: "items#show" }
+
+        expect(paths_for(&routes).keys).to eq ["/items"]
+        expect(paths_for(path_parameters("locale"), &routes).keys).to eq ["/{locale}/items"]
+        expect(paths_for(path_parameters("locale", "id"), &routes).keys).to eq ["/{locale}/items/{id}"]
+      end
+
+      it "writes a glob as a parameter, and nothing but optional segments as /" do
+        expect(paths_for { get "/files/*path", to: "items#show" }.keys).to eq ["/files/{path}"]
+        expect(paths_for { get "(/:locale)", to: "items#show" }.keys).to eq ["/"]
+      end
+
+      it "has an operation for each method of a route, with its own operationId" do
+        operations = paths_for { match "/items", to: "items#show", via: [:get, :post] }["/items"]
+
+        expect(operations.transform_values { |operation| operation["operationId"] }).to eq({ "get" => "items#show", "post" => "items#show_post" })
       end
     end
   end

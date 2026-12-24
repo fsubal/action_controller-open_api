@@ -21,10 +21,10 @@ namespace :action_controller_openapi do
       response_schema = responses[status]
       abort "No response defined for status #{status}" unless response_schema
 
-      json_schema = response_schema.dig("content", "application/json", "schema")
+      json_schema = ActionController::OpenApi::MediaType.json_schema(response_schema["content"] || {})
       abort "No application/json schema defined for status #{status}" unless json_schema
 
-      $stdout.puts JSON.pretty_generate(json_schema)
+      $stdout.puts JSON.pretty_generate(ActionController::OpenApi::Definitions.bundle(json_schema, schema["$defs"] || {}))
     end
 
     desc "Extract requestBody JSON Schema from a schema file (e.g. action_controller_openapi:schema:request_body[items/create])"
@@ -41,10 +41,10 @@ namespace :action_controller_openapi do
       schema = resolver.resolve(controller_path, action_name, view_paths)
       abort "No schema found for #{controller_path}/#{action_name}" unless schema
 
-      json_schema = schema.dig("requestBody", "content", "application/json", "schema")
+      json_schema = ActionController::OpenApi::MediaType.json_schema(schema.dig("requestBody", "content") || {})
       abort "No requestBody application/json schema defined for #{controller_path}/#{action_name}" unless json_schema
 
-      $stdout.puts JSON.pretty_generate(json_schema)
+      $stdout.puts JSON.pretty_generate(ActionController::OpenApi::Definitions.bundle(json_schema, schema["$defs"] || {}))
     end
   end
 
@@ -122,7 +122,7 @@ namespace :action_controller_openapi do
         <div id="redoc-container"></div>
         #{ActionController::OpenApi.configuration.redoc_script_tag}
         <script>
-          var spec = #{json_string};
+          var spec = #{ERB::Util.json_escape(json_string)};
           Redoc.init(spec, {}, document.getElementById('redoc-container'));
         </script>
       </body>
@@ -132,5 +132,10 @@ namespace :action_controller_openapi do
     html_path = output_dir.join("index.html")
     File.write(html_path, html)
     puts "Written: #{html_path}"
+
+    if ActionController::OpenApi::RouteInspector.new.document_page_at?("/openapi")
+      warn "[action_controller-open_api] These files are now served at /openapi instead of the mounted " \
+           "DocumentPage::Engine, and don't follow later edits. Delete public/openapi to see the engine again"
+    end
   end
 end
