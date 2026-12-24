@@ -273,15 +273,37 @@ This provides:
 
 ### Redoc's JavaScript
 
-The page loads Redoc 2.5.4 from the jsDelivr CDN, so the browser needs access to it. Nothing is needed of your application, API-only or not. To use another version, or a copy of your own where there is no network or a Content Security Policy forbids the CDN:
+The page loads Redoc's JavaScript in the browser; nothing is needed of your application, API-only or not. In order of preference:
 
-```ruby
-ActionController::OpenApi.configure do |config|
-  config.redoc_js_source = "https://cdn.jsdelivr.net/npm/redoc@2.5.2/bundles/redoc.standalone.js"
-  # or a file you put in public/
-  config.redoc_js_source = "/redoc.standalone.js"
-end
-```
+1. **Keep the default**: Redoc 2.5.4 from the jsDelivr CDN, with a hash. If the CDN ever serves another file, the browser refuses to run it.
+2. **For another version from a CDN, set its hash too.** Without `redoc_js_integrity`, the browser runs whatever the CDN serves.
+
+   ```ruby
+   ActionController::OpenApi.configure do |config|
+     config.redoc_js_source = "https://cdn.jsdelivr.net/npm/redoc@2.5.2/bundles/redoc.standalone.js"
+     config.redoc_js_integrity = "sha384-..."
+   end
+   ```
+
+   Take the hash from the npm package rather than from the CDN:
+
+   ```bash
+   npm pack redoc@2.5.2
+   echo "sha384-$(tar -xzOf redoc-2.5.2.tgz package/bundles/redoc.standalone.js | openssl dgst -sha384 -binary | openssl base64 -A)"
+   ```
+
+3. **To not depend on a CDN**, because there is no network, a Content Security Policy forbids it, or visitors shouldn't contact a third party, put the file in `public/`:
+
+   ```bash
+   npm pack redoc@2.5.4
+   tar -xzOf redoc-2.5.4.tgz package/bundles/redoc.standalone.js > public/redoc.standalone.js
+   ```
+
+   ```ruby
+   config.redoc_js_source = "/redoc.standalone.js"
+   ```
+
+A hash or a copy protects against a file that is replaced later, not against a Redoc release that is itself malicious.
 
 Only Redoc 2 works, not 3, so don't use a `latest` URL. The page also has an inline script, which a Content Security Policy must allow.
 

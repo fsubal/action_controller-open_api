@@ -30,19 +30,25 @@ module ActionController
 
     class Configuration
       attr_accessor :info, :redoc_js_source
+      attr_writer :redoc_js_integrity
 
       def initialize
         @info = nil
         @redoc_js_source = REDOC_JS_URL
       end
 
-      # The `<script>` that loads Redoc. Only the default's content is known, so
-      # another source gets no `integrity`.
+      # The hash that the browser checks `redoc_js_source` against. It is known for
+      # the default source only; for another, nil means no check.
+      def redoc_js_integrity
+        @redoc_js_integrity || (REDOC_JS_INTEGRITY if redoc_js_source == REDOC_JS_URL)
+      end
+
+      # The `<script>` that loads Redoc.
       def redoc_script_tag
         src = ERB::Util.html_escape(redoc_js_source)
-        return %(<script src="#{src}"></script>) unless redoc_js_source == REDOC_JS_URL
+        return %(<script src="#{src}"></script>) unless redoc_js_integrity
 
-        %(<script src="#{src}" integrity="#{REDOC_JS_INTEGRITY}" crossorigin="anonymous"></script>)
+        %(<script src="#{src}" integrity="#{ERB::Util.html_escape(redoc_js_integrity)}" crossorigin="anonymous"></script>)
       end
     end
 
