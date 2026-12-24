@@ -5,9 +5,13 @@ module ActionController
     class Railtie < Rails::Railtie
       railtie_name :action_controller_open_api
 
-      initializer "action_controller_open_api.initialize" do
+      initializer "action_controller_open_api.initialize" do |app|
         ActiveSupport.on_load(:action_controller) do
           include ActionController::OpenApi::ControllerMethods
+
+          # `cache_classes` is false when code reloading is enabled, also when
+          # that is set through `enable_reloading` (Rails 7.1+).
+          self._openapi_schema_resolver = SchemaResolver.new(cache: app.config.cache_classes)
         end
       end
 

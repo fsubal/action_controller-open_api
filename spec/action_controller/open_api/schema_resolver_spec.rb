@@ -76,5 +76,36 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
 
       expect(result).to be_nil
     end
+
+    it "caches separately for each set of view paths" do
+      create_schema("a/items/_show.schema.json", '{"summary": "A"}')
+      create_schema("b/items/_show.schema.json", '{"summary": "B"}')
+      resolver = described_class.new
+
+      expect(resolver.resolve("items", "show", [@tmpdir.join("a")])).to eq({ "summary" => "A" })
+      expect(resolver.resolve("items", "show", [@tmpdir.join("b")])).to eq({ "summary" => "B" })
+    end
+
+    context "with cache: false" do
+      let(:resolver) { described_class.new(cache: false) }
+
+      it "picks up edited schemas" do
+        create_schema("items/_show.schema.json", '{"summary": "Before"}')
+        expect(resolver.resolve("items", "show", [@tmpdir])).to eq({ "summary" => "Before" })
+
+        create_schema("items/_show.schema.json", '{"summary": "After"}')
+        expect(resolver.resolve("items", "show", [@tmpdir])).to eq({ "summary" => "After" })
+      end
+
+      it "picks up added and removed schemas" do
+        expect(resolver.resolve("items", "show", [@tmpdir])).to be_nil
+
+        path = create_schema("items/_show.schema.json", '{"summary": "Show item"}')
+        expect(resolver.resolve("items", "show", [@tmpdir])).to eq({ "summary" => "Show item" })
+
+        path.delete
+        expect(resolver.resolve("items", "show", [@tmpdir])).to be_nil
+      end
+    end
   end
 end
