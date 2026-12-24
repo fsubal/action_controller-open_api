@@ -37,6 +37,12 @@ RSpec.describe ActionController::OpenApi::Definitions do
       expect(described_class.bundle(own, defs)).to eq own
     end
 
+    it "adds the definitions that a discriminator names" do
+      schema = { "discriminator" => { "propertyName" => "kind", "mapping" => { "a" => "Address", "b" => "#/$defs/Other" } } }
+
+      expect(described_class.bundle(schema, defs)["$defs"].keys).to eq %w[Address Other]
+    end
+
     it "takes no data for a reference, but a property of any name" do
       literal = { "const" => { "$ref" => "#/$defs/Other" }, "default" => { "mapping" => { "a" => "#/$defs/Other" } } }
       property = { "properties" => { "default" => { "$ref" => "#/$defs/Other" } } }

@@ -67,7 +67,7 @@ module ActionController
         case kind_of(key, child)
         when :literal then []
         when :ref then [name_in(child)].compact
-        when :discriminator then child["mapping"].values.map { |ref| name_in(ref) }.compact
+        when :discriminator then child["mapping"].values.map { |target| name_in(target) || target }
         when :named then names_in(child.values)
         else names_in(child)
         end

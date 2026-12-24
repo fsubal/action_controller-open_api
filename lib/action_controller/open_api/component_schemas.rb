@@ -26,7 +26,8 @@ module ActionController
       def rewrite(value, defs, action)
         case value
         when Hash
-          value.to_h { |key, child| [key, rewrite_member(key, child, defs, action)] }
+          rewritten = value.to_h { |key, child| [key, rewrite_member(key, child, defs, action)] }
+          map_renamed(value, rewritten, defs)
         when Array then value.map { |child| rewrite(child, defs, action) }
         else value
         end
@@ -39,11 +40,34 @@ module ActionController
         when :literal then child
         when :ref then rewrite_ref(child, defs, action)
         when :discriminator
-          child.merge("mapping" => child["mapping"].transform_values { |ref| rewrite_ref(ref, defs, action) })
+          child.merge("mapping" => child["mapping"].transform_values { |target| rewrite_target(target, defs, action) })
         when :named then child.transform_values { |member| rewrite(member, defs, action) }
         else
           key == "schema" ? rewrite_schema(child, defs, action) : rewrite(child, defs, action)
         end
+      end
+
+      # A discriminator's mapping may have a definition's name instead of a reference.
+      def rewrite_target(target, defs, action)
+        defs.key?(target) ? "#/components/schemas/#{key_for(target, defs, action)}" : rewrite_ref(target, defs, action)
+      end
+
+      # Without a mapping, a discriminator's values are the names of the schemas, so
+      # one whose component has another name needs a mapping from its own.
+      def map_renamed(schema, rewritten, defs)
+        discriminator = rewritten["discriminator"]
+        return rewritten unless discriminator.is_a?(Hash) && discriminator.key?("propertyName")
+
+        mapping = discriminator["mapping"] || {}
+        renamed = %w[oneOf anyOf].flat_map { |key| Array(schema[key]).zip(Array(rewritten[key])) }.filter_map do |before, after|
+          next unless before.is_a?(Hash) && Definitions.referred_by(before["$ref"], defs)
+
+          name = Definitions.name_in(before["$ref"])
+          [name, after["$ref"]] unless after["$ref"].end_with?("/#{name}") || mapping.value?(after["$ref"])
+        end
+        return rewritten if renamed.empty?
+
+        rewritten.merge("discriminator" => discriminator.merge("mapping" => renamed.to_h.merge(mapping)))
       end
 
       # A schema's own `$defs` add to the operation's and shadow them.

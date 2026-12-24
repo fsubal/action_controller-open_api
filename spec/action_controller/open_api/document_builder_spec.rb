@@ -280,6 +280,22 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
           .to eq ["#/components/schemas/Item", "#/components/schemas/items.b.Item", "#/components/schemas/Item"]
       end
 
+      it "points a discriminator to renamed components, by name or without a mapping" do
+        file = lambda do |type, discriminator|
+          pet = { "oneOf" => [ref("Cat")], "discriminator" => { "propertyName" => "kind" }.merge(discriminator) }
+          { "$defs" => { "Cat" => { "type" => type } }, "responses" => { "200" => content(pet) } }
+        end
+        mapping = lambda do |doc, action|
+          doc["paths"]["/#{action}"]["get"]["responses"]["200"].dig("content", "application/json", "schema", "discriminator", "mapping")
+        end
+
+        doc = build("a" => file.call("object", {}), "b" => file.call("string", "mapping" => { "cat" => "Cat" }), "c" => file.call("array", {}))
+
+        expect(mapping.call(doc, "a")).to be_nil
+        expect(mapping.call(doc, "b")).to eq({ "cat" => "#/components/schemas/items.b.Cat" })
+        expect(mapping.call(doc, "c")).to eq({ "Cat" => "#/components/schemas/items.c.Cat" })
+      end
+
       it "tells definitions apart by what they refer to" do
         with_address = lambda do |type|
           { "$defs" => { "User" => { "properties" => { "address" => ref("Address") } }, "Address" => { "type" => type } },
