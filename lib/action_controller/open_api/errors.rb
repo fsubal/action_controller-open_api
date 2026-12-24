@@ -19,13 +19,6 @@ module ActionController
       end
     end
 
-    class RecursiveSchemaError < Error
-      def initialize(path)
-        super("Can't permit `#{path.join(".")}`, whose schema refers to itself: `permit` needs a fixed depth. " \
-              "Call `params.permit` with the depth that this action accepts instead")
-      end
-    end
-
     class InvalidSchemaFileError < Error
       def initialize(path, reason)
         super("Could not read the schema file #{path}: #{reason}")
