@@ -86,12 +86,12 @@ test("jest", () => {
 });
 
 // A Worker built by Vite with Cloudflare's plugin, run in workerd, Cloudflare's runtime: under the
-// dev server, and as the build that `wrangler deploy` uploads.
+// dev server, and as the build that `cf deploy` uploads.
 for (const mode of ["dev", "preview"] as const) {
   test(`cloudflare workers, vite ${mode}`, () => {
     const worker = `${example}worker/`;
     if (mode === "preview") {
-      rmSync(`${worker}dist`, { recursive: true, force: true });
+      rmSync(`${worker}.cloudflare/output`, { recursive: true, force: true });
       const built = run(bin("vite"), ["build"], worker);
       assert.equal(built.status, 0, built.output);
     }
