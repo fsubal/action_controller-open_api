@@ -271,6 +271,20 @@ This provides:
 - `GET /openapi` — Redoc UI
 - `GET /openapi/openapi.json` — OpenAPI JSON document
 
+### Redoc's JavaScript
+
+The page loads Redoc 2.5.4 from the jsDelivr CDN, so the browser needs access to it. Nothing is needed of your application, API-only or not. To use another version, or a copy of your own where there is no network or a Content Security Policy forbids the CDN:
+
+```ruby
+ActionController::OpenApi.configure do |config|
+  config.redoc_js_source = "https://cdn.jsdelivr.net/npm/redoc@2.5.2/bundles/redoc.standalone.js"
+  # or a file you put in public/
+  config.redoc_js_source = "/redoc.standalone.js"
+end
+```
+
+Only Redoc 2 works, not 3, so don't use a `latest` URL. The page also has an inline script, which a Content Security Policy must allow.
+
 ### Rake Task (static generation)
 
 Generate static files for production hosting:
@@ -282,7 +296,7 @@ bin/rails action_controller_openapi:precompile
 This outputs:
 
 - `public/openapi/openapi.json` — The OpenAPI document
-- `public/openapi/index.html` — Standalone Redoc HTML page with the spec embedded
+- `public/openapi/index.html` — Redoc HTML page with the spec embedded. It loads [Redoc's JavaScript](#redocs-javascript) as the engine's page does
 
 ### Extracting JSON Schema (for client type generation)
 

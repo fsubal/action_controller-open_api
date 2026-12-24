@@ -1,6 +1,7 @@
 require "json"
 require "yaml"
 require "pathname"
+require "erb"
 require "json_schemer"
 require "active_support/concern"
 
@@ -22,14 +23,26 @@ require "action_controller/open_api/railtie" if defined?(Rails::Railtie)
 
 module ActionController
   module OpenApi
-    CDN_REDOC_JS_URL = "https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"
+    # An exact version, as the page is written for Redoc 2: version 3 is loaded in
+    # another way. Change the hash with it (`openssl dgst -sha384 -binary | base64`).
+    REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@2.5.4/bundles/redoc.standalone.js".freeze
+    REDOC_JS_INTEGRITY = "sha384-w447zOpYfw/1Tv/5AK9NfHTlQIqE3RVR6KY62jCyy9zNDgO64cMwGGP1Fj0zJVf5".freeze
 
     class Configuration
       attr_accessor :info, :redoc_js_source
 
       def initialize
         @info = nil
-        @redoc_js_source = :vendored
+        @redoc_js_source = REDOC_JS_URL
+      end
+
+      # The `<script>` that loads Redoc. Only the default's content is known, so
+      # another source gets no `integrity`.
+      def redoc_script_tag
+        src = ERB::Util.html_escape(redoc_js_source)
+        return %(<script src="#{src}"></script>) unless redoc_js_source == REDOC_JS_URL
+
+        %(<script src="#{src}" integrity="#{REDOC_JS_INTEGRITY}" crossorigin="anonymous"></script>)
       end
     end
 
