@@ -1,7 +1,8 @@
 module ActionController
   module OpenApi
-    # Derives a Rails strong-parameters permit list from an OpenAPI schema.
-    # Used by ControllerMethods#openapi_params.
+    # Derives Rails strong-parameters permit lists from an OpenAPI schema, as
+    # arrays suitable for ActionController::Parameters#permit.
+    # Used by ControllerMethods#openapi_body_params and #openapi_query_params.
     class ActionParameter
       # `media_type` is the request's, which decides between several body schemas.
       def initialize(schema, defs: {}, media_type: nil)
@@ -10,17 +11,9 @@ module ActionController
         @applicable = ApplicableSchemas.new(defs)
       end
 
-      # Returns an array suitable for ActionController::Parameters#permit.
-      def permit_list
-        list = []
-        list.concat(permit_list_from_request_body) if @schema["requestBody"]
-        list.concat(permit_list_from_query_parameters) if @schema["parameters"]
-        list
-      end
+      def body_permit_list
+        return [] unless @schema["requestBody"]
 
-      private
-
-      def permit_list_from_request_body
         content = @schema.dig("requestBody", "content") || {}
         declared = MediaType.declared(content, @media_type)
         body_schema = (declared && MediaType.schema_of(content, declared)) ||
@@ -30,13 +23,13 @@ module ActionController
         properties_to_permit_list(@applicable.of(body_schema))
       end
 
-      # Path parameters are left out: they name the record or its parent, and
-      # are not attributes to assign (`item.update!(openapi_params)`).
-      def permit_list_from_query_parameters
+      def query_permit_list
         Array(@schema["parameters"])
           .select { |p| p["in"] == "query" }
           .flat_map { |p| schema_to_permit([p["name"]], @applicable.of(p["schema"])) }
       end
+
+      private
 
       # Converts the `properties` of schemas that all apply to one object.
       #

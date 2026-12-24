@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A request without a body passes unless `requestBody` has `required: true`, which was ignored: a missing body was validated as `{}`. Add `required: true` where the action needs a body
 - A schema file that can't be read raises `InvalidSchemaFileError`, which names the file, instead of the parser's own error
 - A response whose status the schema doesn't declare raises `ResponseValidationError`, and fails the test helper and `conform_to_openapi_schema`. It passed unchecked. 304, and a non-JSON response that the client requested, still pass; the test helper allows only the 304
-- `openapi_params` no longer includes path parameters, so `item.update!(openapi_params)` doesn't assign `id`. Read them from `params`
+- `openapi_params` is replaced by `openapi_body_params`, for `item.update!(openapi_body_params)`, and `openapi_query_params`. It mixed the path, the query and the body, so `update!` could assign `id` or fail on a query parameter. Read path parameters from `params`. Both methods read the request itself, so changes that a `before_action` makes to `params` don't show
 - Schema files are named `show.schema.yaml`, without the leading underscore. A file still named `_show.schema.yaml` is ignored, with a warning. After renaming, run `bin/rails action_controller_openapi:routes` again and change the TypeScript imports
 - Schemas are OpenAPI 3.1 throughout. The generated document says `3.1.0` instead of `3.0.3`, and the TypeScript package ignores `nullable`, as validation already did. Write `type: [string, "null"]` instead
 - When response validation fails, the response that the action rendered is discarded and its status set to 500 before `ResponseValidationError` is raised. A `rescue_from` handler that does not render, which used to send the original response, now sends an empty 500
@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - An object in the query has `style: deepObject` in the document, as Rails reads it (`filter[name]=a`)
-- `openapi_params` raises `RecursiveSchemaError`, which names the property, for a schema that refers to itself. It raised `SystemStackError`, which a plain `rescue` doesn't catch
+- `openapi_body_params` and `openapi_query_params` raise `RecursiveSchemaError`, which names the property, for a schema that refers to itself. `openapi_params` raised `SystemStackError`, which a plain `rescue` doesn't catch
 - An array in the query is `ids[]` in the document, as Rails reads it. It was `ids`, so a request sent as documented gave the action one string
 - The README's `rescue_from` example no longer sends the refused values and the whole schema to the client
 - The TypeScript package resolves a `$ref` with percent-encoded characters, such as `#/$defs/My%20Item`, as the gem does
@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Strings in forms, and in array, object, nullable, `$ref` and `allOf` parameters, are converted to the `integer`, `number` or `boolean` their schema asks for. They were always refused. `0x1A` and `1_000` are no longer accepted as numbers
 - Arrays of uploaded files are accepted
 - Bodies declared as `application/x-www-form-urlencoded`, as a `+json` type or as `application/json; charset=utf-8` are validated against their schema. They passed unchecked
-- `openapi_params` no longer drops array and object query parameters, free-form objects, null for an array or object, properties in `allOf`, `anyOf` and `oneOf`, and bodies declared as urlencoded or `+json`. With several body schemas it takes the one for the request's media type
+- `openapi_body_params` and `openapi_query_params` keep what `openapi_params` dropped: array and object query parameters, free-form objects, null for an array or object, properties in `allOf`, `anyOf` and `oneOf`, and bodies declared as urlencoded or `+json`. With several body schemas, `openapi_body_params` takes the one for the request's media type
 - Unquoted YAML keys such as `no:` and `on:` are strings, in the gem and in TypeScript. They were booleans, so such a property was never validated
 - The HTML page of an action that serves both HTML and JSON through `respond_to` no longer raises `ResponseValidationError`. `validate_by_openapi_schema!` skips a non-JSON response if the schema's `content` declares its media type or the client requested it. Other non-JSON responses still raise, and the test helper accepts declared media types only
 - A request body is validated according to its media type when the schema declares several. A multipart body was parsed as JSON if `application/json` was declared too. A form in an undeclared media type raises `RequestValidationError` that names the type; depending on the Rack version it was validated as `{}`, so it passed if the schema required nothing

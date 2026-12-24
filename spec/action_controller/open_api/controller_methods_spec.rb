@@ -48,7 +48,7 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
         @view_paths_value
       end
 
-      public :validate_by_openapi_schema!, :openapi_params
+      public :validate_by_openapi_schema!, :openapi_body_params, :openapi_query_params
     end
     klass
   end
@@ -62,27 +62,38 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
     controller_class._openapi_schema_resolver = resolver
   end
 
-  describe "#openapi_params" do
+  describe "#openapi_body_params and #openapi_query_params" do
     context "when no schema exists" do
       before { allow(resolver).to receive(:resolve).and_return(nil) }
 
       it "raises MissingSchemaError" do
-        expect { controller.openapi_params }.to raise_error(
-          ActionController::OpenApi::MissingSchemaError,
-          /items#show/
-        )
+        %i[openapi_body_params openapi_query_params].each do |name|
+          expect { controller.public_send(name) }.to raise_error(
+            ActionController::OpenApi::MissingSchemaError,
+            /items#show/
+          )
+        end
       end
     end
 
     context "when schema exists" do
-      let(:body_schema) do
+      let(:operation) do
         {
+          "parameters" => [
+            { "name" => "id", "in" => "path", "schema" => { "type" => "integer" } },
+            { "name" => "locale", "in" => "query", "schema" => { "type" => "string" } },
+            { "name" => "notify", "in" => "query", "schema" => { "type" => "boolean" } }
+          ],
           "requestBody" => {
             "content" => {
               "application/json" => {
                 "schema" => {
                   "type" => "object",
-                  "properties" => { "name" => { "type" => "string" } }
+                  "properties" => {
+                    "id" => { "type" => "integer" },
+                    "name" => { "type" => "string" },
+                    "locale" => { "type" => "string" }
+                  }
                 }
               }
             }
@@ -90,17 +101,41 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
         }
       end
 
-      before { allow(resolver).to receive(:resolve).and_return(body_schema) }
+      def request_with(body: {}, query: {})
+        double("request",
+          media_type: "application/json", path_parameters: { id: "1" },
+          request_parameters: body, query_parameters: query
+        )
+      end
 
-      it "returns a permitted params object derived from the schema" do
-        raw_params = ActionController::Parameters.new("name" => "widget", "extra" => "ignored")
-        allow(controller).to receive(:params).and_return(raw_params)
-        controller.request = double("request", media_type: "application/json")
+      before { allow(resolver).to receive(:resolve).and_return(operation) }
 
-        result = controller.openapi_params
+      it "permits what the schema declares in each place, also under the same name" do
+        controller.request = request_with(
+          body: { "name" => "widget", "locale" => "ja", "extra" => "ignored" },
+          query: { "notify" => "true", "locale" => "en", "extra" => "ignored" }
+        )
 
-        expect(result[:name]).to eq "widget"
-        expect(result.key?(:extra)).to be false
+        expect(controller.openapi_body_params).to be_permitted
+        expect(controller.openapi_body_params.to_h).to eq("name" => "widget", "locale" => "ja")
+        expect(controller.openapi_query_params).to be_permitted
+        expect(controller.openapi_query_params.to_h).to eq("notify" => "true", "locale" => "en")
+      end
+
+      it "takes a declared id from the body, never from the path" do
+        controller.request = request_with(body: { "name" => "widget" })
+        expect(controller.openapi_body_params.to_h).to eq("name" => "widget")
+
+        controller.request = request_with(body: { "id" => 2 })
+        expect(controller.openapi_body_params.to_h).to eq("id" => 2)
+      end
+
+      it "is empty for a place that the schema doesn't declare" do
+        allow(resolver).to receive(:resolve).and_return({ "responses" => {} })
+        controller.request = request_with
+
+        expect(controller.openapi_body_params.to_h).to eq({})
+        expect(controller.openapi_query_params.to_h).to eq({})
       end
     end
   end

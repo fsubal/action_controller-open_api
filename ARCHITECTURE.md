@@ -34,8 +34,8 @@ ControllerMethods#validate_by_openapi_schema!
   │      parameters & requestBody against JSON Schema 2020-12;
   │      raises RequestValidationError on failure)
   │
-  ├─► yield  (runs controller action; action may call `openapi_params`,
-  │           which delegates to ActionParameter)
+  ├─► yield  (runs controller action; action may call `openapi_body_params` or
+  │           `openapi_query_params`, which delegate to ActionParameter)
   │
   └─► ResponseValidator#validate!(response, requested_formats:)
         (checks declared status & body against JSON Schema 2020-12;
@@ -43,7 +43,7 @@ ControllerMethods#validate_by_openapi_schema!
          and raises ResponseValidationError)
 ```
 
-If no schema file exists for the current action, validation is skipped. Calling `openapi_params` without a schema file raises `MissingSchemaError`.
+If no schema file exists for the current action, validation is skipped. Calling `openapi_body_params` or `openapi_query_params` without a schema file raises `MissingSchemaError`.
 
 ## Module Overview
 
@@ -52,7 +52,7 @@ All gem code lives under `lib/action_controller/open_api/`:
 | File | Responsibility |
 | --- | --- |
 | `railtie.rb` | Hooks into Rails on boot, includes `ControllerMethods`, configures schema caching from `app.config.cache_classes`, and loads rake tasks. |
-| `controller_methods.rb` | Provides `validate_by_openapi_schema!`, `validate_request_by_openapi_schema!`, `validate_response_by_openapi_schema!`, `openapi_schema`, and `openapi_params`. Discards the rendered response before re-raising `ResponseValidationError`. |
+| `controller_methods.rb` | Provides `validate_by_openapi_schema!`, `validate_request_by_openapi_schema!`, `validate_response_by_openapi_schema!`, `openapi_schema`, `openapi_body_params`, and `openapi_query_params`. Discards the rendered response before re-raising `ResponseValidationError`. |
 | `schema_file.rb` | Defines supported extensions and precedence (`.schema.json` > `.schema.jsonc` > `.schema.yaml` > `.schema.yml`) and parses files, wrapping parse errors in `InvalidSchemaFileError`. |
 | `schema_file/jsonc.rb` | Strips `//` and `/* */` comments and trailing commas from `.schema.jsonc` before passing the text to `JSON.parse`. |
 | `schema_finder.rb` | Searches controller `view_paths` for a single action's schema (`#find`) or all schema files (`#find_all`). Ignores legacy `_<action>.schema.*` files and warns once per process per file. |
@@ -111,7 +111,9 @@ When `ResponseValidationError` is raised and the response is not already committ
 
 ### Strong Parameters (`ActionParameter`)
 
-`ActionParameter` picks the `requestBody` schema matching the request's media type (falling back to JSON, then form) plus `query` parameters. It intentionally **excludes** `path` parameters (so `item.update!(openapi_params)` does not assign `id`) and `header`/`cookie` parameters (which are absent from Rails' `params` hash).
+`ActionParameter#body_permit_list` picks the `requestBody` schema matching the request's media type (falling back to JSON, then form), and `#query_permit_list` takes the `query` parameters. The two are kept apart because only the body holds attributes to assign (`item.update!(openapi_body_params)`).
+
+`openapi_body_params` and `openapi_query_params` apply these lists to `request.request_parameters` and `request.query_parameters` rather than to `params`, where Rails merges path, query, and body: a path `id` would otherwise replace the `id` that a body schema declares. There is no counterpart for `path` parameters, which are read one at a time (`params[:id]`).
 
 Using `ApplicableSchemas`, it combines properties from `$ref`, `allOf`, `anyOf`, and `oneOf` and maps JSON Schema shapes to Rails permit syntax:
 
