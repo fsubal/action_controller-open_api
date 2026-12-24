@@ -44,3 +44,6 @@ jobs:
 
       # Runs `rake release`, which pushes no tag where the version's own exists.
       - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+        with:
+          # The first release needs the ID of the RubyGems account that will own the gem.
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}

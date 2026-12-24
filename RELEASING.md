@@ -33,7 +33,7 @@ The workflow stops before publishing if a test fails, or if the tag isn't the ve
 
 **GitHub:** create an environment named `release` (Settings → Environments) and add yourself as a required reviewer. Without one, a pushed tag publishes with no further question.
 
-**RubyGems:** add a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) for the gem `action_controller-open_api`: repository `fsubal/action_controller-open_api`, workflow `release-gem.yml`, environment `release`. The first tag then creates the gem.
+**RubyGems:** add a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) for the gem `action_controller-open_api`: repository `fsubal/action_controller-open_api`, workflow `release-gem.yml`, environment `release`. Then save your account's ID, the `id` at `https://rubygems.org/api/v1/profiles/<your handle>.json`, as the variable `RUBYGEMS_OWNER_ID` of the GitHub environment `release`. The first tag creates the gem in that account, and is refused without the ID.
 
 **npm:** a trusted publisher is set in the settings of a package that exists, so publish the first version by hand:
 
