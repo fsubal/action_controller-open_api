@@ -1,6 +1,6 @@
 # ActionController::OpenApi
 
-A Rails plugin that generates OpenAPI documentation from schema files placed alongside your views, and validates requests/responses against those schemas in development.
+A Rails plugin that generates OpenAPI documentation from schema files placed alongside your views, and validates requests and responses against those schemas at runtime.
 
 ## Installation
 
@@ -212,28 +212,33 @@ It follows `$ref`, `allOf`, `anyOf` and `oneOf`, and handles nested objects, arr
 
 Query parameters are also included. Path parameters are excluded, so that `item.update!(openapi_params)` doesn't assign `id`: read them from `params`, as in `Item.new(user_id: params[:user_id], **openapi_params)`. Header and cookie parameters are excluded too (they are not part of the Rails params hash).
 
+### 4. Handle validation errors
+
 When validation fails:
 
 - **Invalid request** (bad parameters or request body) — raises `ActionController::OpenApi::RequestValidationError`
 - **Invalid response** (response body doesn't match schema, or its status isn't declared) — raises `ActionController::OpenApi::ResponseValidationError`
 
-Both inherit from `ActionController::OpenApi::Error` (which inherits from `StandardError`). You can rescue them in your controller:
+Both inherit from `ActionController::OpenApi::Error` (which inherits from `StandardError`). Unless you rescue them, Rails answers both with a 500, so rescue at least the first:
 
 ```ruby
 class ApplicationController < ActionController::Base
   rescue_from ActionController::OpenApi::RequestValidationError do |e|
-    render json: { errors: e.validation_errors }, status: :bad_request
+    render json: { errors: e.validation_errors.map { |error| error["error"] } }, status: :bad_request
   end
 
   rescue_from ActionController::OpenApi::ResponseValidationError do |e|
-    render json: { errors: e.validation_errors }, status: :internal_server_error
+    Rails.logger.error(e.message)
+    render json: { errors: ["Internal Server Error"] }, status: :internal_server_error
   end
 end
 ```
 
+**Don't render `validation_errors` whole.** Beside the message in `"error"`, `"details"` can hold the value that was refused, such as a password or a record's private field, and the entire schema. For a response, even the messages tell a client only about a bug of yours, so log them instead.
+
 When response validation fails, the response that the action rendered is discarded before the error is raised: its body, `Content-Type` and `Location` are cleared and the status is set to 500. That is what lets the handler above call `render`. A handler that renders nothing (e.g. one that only logs) therefore sends an empty 500 response, not the original one. A response that is already being streamed (`ActionController::Live`) is left as it is.
 
-### 3. Configure
+### 5. Configure
 
 Set the OpenAPI document's info section in an initializer:
 

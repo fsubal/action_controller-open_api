@@ -7,7 +7,7 @@ Gem::Specification.new do |spec|
   spec.email       = ["fsubal@users.noreply.github.com"]
   spec.homepage    = "https://github.com/fsubal/action_controller-open_api"
   spec.summary     = "OpenAPI integration for ActionController"
-  spec.description = "A Rails plugin that generates OpenAPI documentation from schema files placed alongside your views, and validates requests/responses against those schemas in development."
+  spec.description = "A Rails plugin that generates OpenAPI documentation from schema files placed alongside your views, and validates requests and responses against those schemas at runtime."
   spec.license     = "MIT"
 
   spec.metadata["homepage_uri"] = spec.homepage

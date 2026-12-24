@@ -153,8 +153,22 @@ export class Converter {
   }
 }
 
-/** The `<name>` of `#/$defs/<name>`, the only reference the gem resolves. */
-const definitionName = (ref: string): string | undefined => /^#\/\$defs\/([^/]+)$/.exec(ref)?.[1]?.replaceAll("~1", "/").replaceAll("~0", "~");
+/**
+ * The `<name>` of `#/$defs/<name>`, the only reference the gem resolves. A reference is a URI, so
+ * `#/$defs/My%20User` is `My User`.
+ */
+const definitionName = (ref: string): string | undefined => {
+  const name = /^#\/(?:\$|%24)defs\/([^/]+)$/.exec(ref)?.[1];
+  return name?.replace(/(?:%[\da-f]{2})+/gi, decodeBytes).replaceAll("~1", "/").replaceAll("~0", "~");
+};
+
+function decodeBytes(encoded: string): string {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded; // not UTF-8, so the name of no definition
+  }
+}
 
 export function union(types: string[]): string {
   const distinct = [...new Set(types)];

@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The document page and `precompile`'s HTML load Redoc 2.5.4 from the jsDelivr CDN, with an integrity hash. `config.redoc_js_source` takes a URL or path, and `config.redoc_js_integrity` its hash; `:vendored` and `:cdn` are gone, as is the copy of Redoc in the gem. `:cdn` had stopped working, since it loaded the latest Redoc, now 3
 
 ### Fixed
+- The README's `rescue_from` example no longer sends the refused values and the whole schema to the client
+- The TypeScript package resolves a `$ref` with percent-encoded characters, such as `#/$defs/My%20Item`, as the gem does
 - The OpenAPI document keeps every field of an operation, such as `deprecated`, `security` and `operationId`. Only seven were copied
 - References between `$defs`, and to the `$defs` of a single schema, are no longer broken in the document. Different `$defs` of the same name in two files are both kept, where the last one used to replace the others
 - The document has no more invalid paths and methods, such as `(/{locale})/items` and `get|post`
@@ -47,8 +49,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unquoted response statuses in YAML schemas (`200:`) are now read as `"200"`. They were read as integers, so those responses were never validated; mismatches this hid may now raise `ResponseValidationError`
 - The RSpec matcher `conform_to_openapi_schema` works. It always failed with "uninitialized constant TestHelper". Errors other than a schema mismatch are now raised instead of being reported as a failed match
 - `action_controller/open_api/rspec` also loads `assert_response_conforms_to_openapi_schema`, which was missing from the module it includes in request specs
-
-## [0.1.0] - 2026-02-21
-
-### Added
-- Initial release

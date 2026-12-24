@@ -59,6 +59,14 @@ test("compositions", () => {
   assert.equal(typeOf({ $ref: "#/$defs/A" }, { A: a }), 'Schemas["A"]');
 });
 
+test("a $ref is read as a URI and a JSON Pointer", () => {
+  const defs = { "My Item": {}, 利用者: {}, "a/b~c": {}, "100%": {} };
+  for (const [ref, name] of [["My%20Item", "My Item"], ["%E5%88%A9%E7%94%A8%E8%80%85", "利用者"], ["a~1b~0c", "a/b~c"], ["100%", "100%"]]) {
+    assert.equal(typeOf({ $ref: `#/$defs/${ref}` }, defs), `Schemas[${JSON.stringify(name)}]`);
+  }
+  assert.equal(typeOf({ $ref: "#/%24defs/My%20Item" }, defs), 'Schemas["My Item"]');
+});
+
 test("a schema's own $defs shadow the operation's", () => {
   assert.equal(typeOf({ $defs: { A: { type: "string" } }, $ref: "#/$defs/A" }, { A: { type: "integer" } }), 'Schemas["A2"]');
 });
