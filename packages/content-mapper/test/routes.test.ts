@@ -11,7 +11,7 @@ import mapper from "../src/mapper.ts";
 import { routeOf } from "../src/routes.ts";
 import vite from "../src/vite.ts";
 
-const show = "app/views/users/_show.schema.yaml";
+const show = "app/views/users/show.schema.yaml";
 const routes = (path: string) => JSON.stringify({ [show]: { path, method: "GET" } });
 
 type ViteServer = { transformRequest(url: string): Promise<{ code: string } | null>; close(): Promise<void> };
@@ -32,7 +32,7 @@ function project(t: TestContext, files: Record<string, string>) {
 test("a route is found by the schema file's path from the nearest routes file", (t) => {
   const { root, write } = project(t, { "config/openapi_routes.json": routes("/users/{id}") });
   assert.deepEqual(routeOf(join(root, show)), { path: "/users/{id}", method: "GET" });
-  assert.equal(routeOf(join(root, "app/views/users/_index.schema.yaml")), undefined);
+  assert.equal(routeOf(join(root, "app/views/users/index.schema.yaml")), undefined);
   // An application inside another one's directory has its own.
   write("apps/admin/config/openapi_routes.json", routes("/admin/users/{id}"));
   assert.equal(routeOf(join(root, "apps/admin", show))?.path, "/admin/users/{id}");

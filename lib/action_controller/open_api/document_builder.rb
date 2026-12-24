@@ -1,7 +1,7 @@
 module ActionController
   module OpenApi
     class DocumentBuilder
-      OPENAPI_VERSION = "3.0.3"
+      OPENAPI_VERSION = "3.1.0"
 
       def initialize(view_paths:, info: nil, paths: nil)
         @view_paths = view_paths

@@ -1,6 +1,6 @@
 ---
 name: action-controller-open-api
-description: Set up and use the action_controller-open_api gem and its TypeScript content mapper in a Rails project. Use when adding `_action.schema.yaml` files beside views, validating requests or responses against them, importing them from TypeScript with `fromOperation`, sharing them with a frontend in another repository (API-only Rails), or when an editor, tsc, ESLint, a bundler or CI doesn't understand an imported `.schema.yaml`.
+description: Set up and use the action_controller-open_api gem and its TypeScript content mapper in a Rails project. Use when adding `action.schema.yaml` files beside views, validating requests or responses against them, importing them from TypeScript with `fromOperation`, sharing them with a frontend in another repository (API-only Rails), or when an editor, tsc, ESLint, a bundler or CI doesn't understand an imported `.schema.yaml`.
 ---
 
 # action_controller-open_api in a Rails project
@@ -8,7 +8,7 @@ description: Set up and use the action_controller-open_api gem and its TypeScrip
 One schema file per action sits beside the views. Rails validates against it, and TypeScript imports the same file with types. Nothing is generated except `config/openapi_routes.json`.
 
 ```
-app/views/users/_show.schema.yaml   # an OpenAPI Operation Object, with no path or method
+app/views/users/show.schema.yaml   # an OpenAPI Operation Object, with no path or method
 config/openapi_routes.json          # generated from the routes, committed
 ```
 
@@ -48,7 +48,7 @@ Needs TypeScript 7.1 or later and Node 22.18 or later. If the project uses ESLin
 ## Write a schema
 
 ```yaml
-# app/views/users/_show.schema.yaml
+# app/views/users/show.schema.yaml
 summary: Get a user
 parameters:
   - { name: id, in: path, required: true, schema: { type: integer } }
@@ -71,7 +71,8 @@ $defs:
 ```
 
 - **Use `.schema.yaml` or `.schema.jsonc`, not `.schema.json`.** TypeScript gives `.json` files to no mapper, so the import is the raw JSON, and `fromOperation` rejects it. If both exist for one action, the gem reads the `.json`.
-- The leading underscore is required: `_show`, not `show`.
+- **Schemas are OpenAPI 3.1** (JSON Schema 2020-12). Write `type: [string, "null"]`, not `nullable: true`, which is ignored, and `exclusiveMinimum: 0`, not `exclusiveMinimum: true`, which raises an `ArgumentError`.
+- Name the file after the action, with no leading underscore: `show`, not `_show`. The gem ignores `_show.schema.yaml` with a warning.
 - **List `required`.** A property that isn't in it is `T | undefined` in TypeScript, and Rails won't notice when it is missing.
 - **Declare every status the action returns**, errors included. The client rejects with `UnexpectedStatusError` on any other. `4XX` and `default` work.
 - `$ref` reaches only `#/$defs/<name>` in the same file. Schemas can't be shared between files.
@@ -142,7 +143,7 @@ Without `--runExternalCode`, tsc fails with `TS18068`. The flag can't be set in 
 ## Call an endpoint
 
 ```ts
-import usersShow from "../views/users/_show.schema.yaml";
+import usersShow from "../views/users/show.schema.yaml";
 import { unwrap } from "action-controller-open-api/client";
 import { fromOperation } from "./api"; // from createClient(); see the setup's reference
 

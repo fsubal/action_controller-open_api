@@ -5,7 +5,7 @@ The gem works with `ActionController::API`, and `app/views` holds schema files e
 A content mapper reads **files on disk, not URLs**, so they must be there when `tsc`, the editor and the bundler run. Whatever the way, keep the layout: routes are keyed by the path from the Rails root, and looked up in the nearest directory above the schema that has a `config/openapi_routes.json`.
 
 ```
-<anywhere>/app/views/users/_show.schema.yaml
+<anywhere>/app/views/users/show.schema.yaml
 <anywhere>/config/openapi_routes.json
 ```
 
@@ -20,7 +20,7 @@ A content mapper reads **files on disk, not URLs**, so they must be there when `
 ## One repository
 
 ```ts
-import usersShow from "../../api/app/views/users/_show.schema.yaml";
+import usersShow from "../../api/app/views/users/show.schema.yaml";
 ```
 
 Set up `web/` as in SKILL.md; `api/` needs no `package.json`. Then:
@@ -42,7 +42,7 @@ Publish from the Rails repository, with this `package.json` at its root:
 ```
 
 ```ts
-import usersShow from "@acme/api-schemas/app/views/users/_show.schema.yaml";
+import usersShow from "@acme/api-schemas/app/views/users/show.schema.yaml";
 ```
 
 - Add no `exports` field, or make sure it lets these paths through.

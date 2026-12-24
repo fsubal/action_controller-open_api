@@ -38,7 +38,7 @@ RSpec.describe ActionController::OpenApi::TestHelper do
   def create_schema(controller_path, action_name, content)
     path = @tmpdir.join(controller_path)
     path.mkpath
-    file = path.join("_#{action_name}.schema.json")
+    file = path.join("#{action_name}.schema.json")
     file.write(JSON.generate(content))
   end
 
@@ -85,7 +85,7 @@ RSpec.describe ActionController::OpenApi::TestHelper do
 
       expect { helper.assert_response_conforms_to_openapi_schema }.to raise_error(RuntimeError) do |error|
         expect(error.message).to include("No OpenAPI schema found for items#show")
-        expect(error.message).to include("app/views/items/_show.schema.{json,jsonc,yaml,yml}")
+        expect(error.message).to include("app/views/items/show.schema.{json,jsonc,yaml,yml}")
       end
     end
 

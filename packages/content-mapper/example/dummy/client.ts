@@ -3,8 +3,8 @@
 // app's address. The paths and methods are from the app's config/openapi_routes.json.
 import assert from "node:assert/strict";
 import { createClient, unwrap } from "action-controller-open-api/client";
-import itemsCreate from "../../../../test/dummy/app/views/items/_create.schema.jsonc";
-import itemsShow from "../../../../test/dummy/app/views/items/_show.schema.yaml";
+import itemsCreate from "../../../../test/dummy/app/views/items/create.schema.jsonc";
+import itemsShow from "../../../../test/dummy/app/views/items/show.schema.yaml";
 
 const { fromOperation } = createClient({ baseUrl: process.argv[2] });
 const getItem = fromOperation(itemsShow);

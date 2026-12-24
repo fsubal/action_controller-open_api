@@ -19,7 +19,7 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
 
   describe "#resolve" do
     it "parses and returns a JSON schema" do
-      create_schema("items/_show.schema.json", '{"summary": "Show item"}')
+      create_schema("items/show.schema.json", '{"summary": "Show item"}')
       resolver = described_class.new
 
       result = resolver.resolve("items", "show", [@tmpdir])
@@ -28,7 +28,7 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
     end
 
     it "parses and returns a YAML schema" do
-      create_schema("items/_show.schema.yaml", "summary: Show item\n")
+      create_schema("items/show.schema.yaml", "summary: Show item\n")
       resolver = described_class.new
 
       result = resolver.resolve("items", "show", [@tmpdir])
@@ -37,7 +37,7 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
     end
 
     it "parses and returns a JSONC schema" do
-      create_schema("items/_show.schema.jsonc", <<~JSONC)
+      create_schema("items/show.schema.jsonc", <<~JSONC)
         {
           // comments are allowed
           "summary": "Show item", /* and trailing commas */
@@ -57,7 +57,7 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
     end
 
     it "caches resolved schemas" do
-      create_schema("items/_show.schema.json", '{"summary": "Show item"}')
+      create_schema("items/show.schema.json", '{"summary": "Show item"}')
       resolver = described_class.new
 
       result1 = resolver.resolve("items", "show", [@tmpdir])
@@ -71,15 +71,15 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
 
       resolver.resolve("items", "show", [@tmpdir])
       # Create the file after first resolve — should still return nil due to cache
-      create_schema("items/_show.schema.json", '{"summary": "Show item"}')
+      create_schema("items/show.schema.json", '{"summary": "Show item"}')
       result = resolver.resolve("items", "show", [@tmpdir])
 
       expect(result).to be_nil
     end
 
     it "caches separately for each set of view paths" do
-      create_schema("a/items/_show.schema.json", '{"summary": "A"}')
-      create_schema("b/items/_show.schema.json", '{"summary": "B"}')
+      create_schema("a/items/show.schema.json", '{"summary": "A"}')
+      create_schema("b/items/show.schema.json", '{"summary": "B"}')
       resolver = described_class.new
 
       expect(resolver.resolve("items", "show", [@tmpdir.join("a")])).to eq({ "summary" => "A" })
@@ -90,17 +90,17 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
       let(:resolver) { described_class.new(cache: false) }
 
       it "picks up edited schemas" do
-        create_schema("items/_show.schema.json", '{"summary": "Before"}')
+        create_schema("items/show.schema.json", '{"summary": "Before"}')
         expect(resolver.resolve("items", "show", [@tmpdir])).to eq({ "summary" => "Before" })
 
-        create_schema("items/_show.schema.json", '{"summary": "After"}')
+        create_schema("items/show.schema.json", '{"summary": "After"}')
         expect(resolver.resolve("items", "show", [@tmpdir])).to eq({ "summary" => "After" })
       end
 
       it "picks up added and removed schemas" do
         expect(resolver.resolve("items", "show", [@tmpdir])).to be_nil
 
-        path = create_schema("items/_show.schema.json", '{"summary": "Show item"}')
+        path = create_schema("items/show.schema.json", '{"summary": "Show item"}')
         expect(resolver.resolve("items", "show", [@tmpdir])).to eq({ "summary" => "Show item" })
 
         path.delete

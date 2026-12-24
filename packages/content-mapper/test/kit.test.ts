@@ -98,16 +98,16 @@ test("the packed package, under the short tsconfig entry, types a file and repor
   writeFileSync(join(app, "package.json"), JSON.stringify({ private: true }));
   const installed = run("npm", ["install", "--prefer-offline", "--no-audit", "--no-fund", "--ignore-scripts", `./${tarball}`], app);
   assert.equal(installed.status, 0, installed.output);
-  writeFileSync(join(app, "_good.schema.yaml"), "responses:\n  200: { content: { application/json: { schema: { type: integer } } } }\n");
-  writeFileSync(join(app, "_bad.schema.yaml"), "responses:\n  200: { content: { application/json: { schema: { $ref: '#/$defs/User' } } } }\n");
-  writeFileSync(join(app, "main.ts"), `import type { Responses } from "./_good.schema.yaml";\nexport const id: Responses[200] = 1;\n// @ts-expect-error Not a number.\nexport const other: Responses[200] = "1";\n`);
-  writeFileSync(join(app, "broken.ts"), `import bad from "./_bad.schema.yaml";\nexport { bad };\n`);
+  writeFileSync(join(app, "good.schema.yaml"), "responses:\n  200: { content: { application/json: { schema: { type: integer } } } }\n");
+  writeFileSync(join(app, "bad.schema.yaml"), "responses:\n  200: { content: { application/json: { schema: { $ref: '#/$defs/User' } } } }\n");
+  writeFileSync(join(app, "main.ts"), `import type { Responses } from "./good.schema.yaml";\nexport const id: Responses[200] = 1;\n// @ts-expect-error Not a number.\nexport const other: Responses[200] = "1";\n`);
+  writeFileSync(join(app, "broken.ts"), `import bad from "./bad.schema.yaml";\nexport { bad };\n`);
   const compilerOptions = { strict: true, noEmit: true, module: "nodenext", skipLibCheck: true, types: [] };
   // Two checks, since tsc skips type-checking a program once a file in it has a syntax error.
   for (const file of ["main.ts", "broken.ts"]) {
     writeFileSync(join(app, "tsconfig.json"), JSON.stringify({ compilerOptions, contentMappers: [short], include: [file] }));
     const result = tsc(app);
-    assert.equal(result.output.trim(), file === "main.ts" ? "" : `_bad.schema.yaml(2,57): error openapi1: "User" is not defined in $defs.`);
+    assert.equal(result.output.trim(), file === "main.ts" ? "" : `bad.schema.yaml(2,57): error openapi1: "User" is not defined in $defs.`);
   }
 });
 

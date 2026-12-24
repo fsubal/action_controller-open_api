@@ -26,7 +26,7 @@ lib/action_controller/open_api/
 ├── action_parameter.rb     # Derives Rails permit list from OpenAPI schema (used by openapi_params)
 ├── route_inspector.rb      # Maps controller#action → OpenAPI path + method
 ├── route_exporter.rb       # Writes schema file → path + method for the TypeScript client
-├── document_builder.rb     # Assembles full OpenAPI 3.0.3 document
+├── document_builder.rb     # Assembles full OpenAPI 3.1 document
 ├── errors.rb               # RequestValidationError, ResponseValidationError
 ├── test_helper.rb          # Framework-agnostic test assertion (Minitest + RSpec)
 ├── rspec.rb                # RSpec matcher wrapper + auto-include for request specs
@@ -58,12 +58,12 @@ Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema vi
 
 ## Schema file convention
 
-Schema files are placed next to view templates with a leading underscore:
+Schema files are placed next to view templates, named after the action:
 
 ```
 app/views/items/
-    _show.json.jbuilder     # normal view
-    _show.schema.json       # OpenAPI operation object (without path/method)
+    show.json.jbuilder      # normal view
+    show.schema.json        # OpenAPI operation object (without path/method)
 ```
 
 The path and HTTP method are inferred from Rails routes, so schema files only contain the OpenAPI Operation Object (parameters, requestBody, responses, etc.).
