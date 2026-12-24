@@ -179,6 +179,44 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
     end
   end
 
+  describe "validating only one side in a real controller" do
+    def build_controller(&callbacks)
+      controller_class = Class.new(ActionController::Base) do
+        include ActionController::OpenApi::ControllerMethods
+
+        def self.name
+          "ItemsController"
+        end
+
+        def show
+          render json: { bad: "data" }
+        end
+      end
+      controller_class.class_eval(&callbacks)
+      allow(resolver).to receive(:resolve).and_return(schema)
+      controller_class._openapi_schema_resolver = resolver
+      controller_class
+    end
+
+    def get_show(controller_class, id)
+      env = Rack::MockRequest.env_for("/items/#{id}", "action_dispatch.request.path_parameters" => { id: id })
+      controller_class.action(:show).call(env)
+    end
+
+    it "validates the request alone as a before_action" do
+      controller_class = build_controller { before_action :validate_request_by_openapi_schema! }
+
+      expect(get_show(controller_class, "1").first).to eq 200
+      expect { get_show(controller_class, "abc") }.to raise_error(ActionController::OpenApi::RequestValidationError)
+    end
+
+    it "validates the response alone as an after_action" do
+      controller_class = build_controller { after_action :validate_response_by_openapi_schema! }
+
+      expect { get_show(controller_class, "abc") }.to raise_error(ActionController::OpenApi::ResponseValidationError)
+    end
+  end
+
   describe "rescuing ResponseValidationError in a real controller" do
     let(:rails_controller_class) do
       Class.new(ActionController::Base) do
@@ -261,6 +299,10 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
           end
         end
 
+        def redirect
+          redirect_to "http://example.com/items"
+        end
+
         def html_only
           render html: "<p>Item</p>".html_safe
         end
@@ -281,6 +323,18 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
       ["text/html", "text/html,application/xhtml+xml,*/*;q=0.8"].each do |accept|
         status, = get(:show, accept: accept)
         expect(status).to eq 200
+      end
+    end
+
+    it "lets a page redirect without declaring the status, but not a JSON request" do
+      ["text/html", "text/html,application/xhtml+xml,*/*;q=0.8"].each do |accept|
+        status, = get(:redirect, accept: accept)
+        expect(status).to eq 302
+      end
+
+      ["application/json", "*/*"].each do |accept|
+        expect { get(:redirect, accept: accept) }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError, /status 302/)
       end
     end
 

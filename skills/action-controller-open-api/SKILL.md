@@ -74,7 +74,7 @@ $defs:
 - **Schemas are OpenAPI 3.1** (JSON Schema 2020-12). Write `type: [string, "null"]`, not `nullable: true`, which is ignored, and `exclusiveMinimum: 0`, not `exclusiveMinimum: true`, which raises an `ArgumentError`.
 - Name the file after the action, with no leading underscore: `show`, not `_show`. The gem ignores `_show.schema.yaml` with a warning.
 - **List `required`.** A property that isn't in it is `T | undefined` in TypeScript, and Rails won't notice when it is missing.
-- **Declare every status the action returns**, errors included. The client rejects with `UnexpectedStatusError` on any other. `4XX` and `default` work.
+- **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
 - `$ref` reaches only `#/$defs/<name>` in the same file. Schemas can't be shared between files.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans.
 - Don't declare `items: { type: integer }` for an array in the query: Rails sees strings, and the request is refused. Use `string`.
@@ -95,8 +95,15 @@ end
 - **A `rescue_from` for `ResponseValidationError` must `render`.** The gem discards the action's response and sets the status to 500 before raising, so a handler that only logs sends an empty 500. In development and test, leaving the error unrescued shows it best.
 - An action that also renders HTML needs nothing for a browser's page view, but HTML in reply to `Accept: application/json` or `*/*` raises, as does an HTML form post whose media type isn't declared. See [monolith.md](references/monolith.md#actions-that-also-serve-html).
 - A response rendered by a `rescue_from`, such as a 404 for `RecordNotFound`, is **not** validated: the exception skips the check. Cover those with a request spec.
-- If validation is off in production, invalid requests reach the action there. Turn it on for requests you rely on it for, or validate in the model as usual.
-- `openapi_params` permits path parameters too, so `id` is among them: `user.update!(openapi_params.except(:id))`.
+- With the above, invalid requests reach the action in production. To refuse them there too without risking a 500 for a mismatched response, validate the two sides apart:
+
+  ```ruby
+  before_action :validate_request_by_openapi_schema!
+  after_action :validate_response_by_openapi_schema!, if: -> { Rails.env.local? }
+  ```
+
+- An undeclared status raises `ResponseValidationError`, also a 401 rendered by a `before_action` that is declared after the `around_action`. Exempt are 304 and non-JSON that the client requested, such as a page's redirect.
+- `openapi_params` permits the body and the query, not path parameters: `user.update!(openapi_params)` is safe, and a parent's id comes from `params[:user_id]`.
 
 Tests are what keep the types true, since the client doesn't check responses at run time:
 
@@ -190,6 +197,7 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | `No loader is configured for ".yaml" files` | esbuild runs without the plugin |
 | Rails still validates against the old schema | Code reloading is off in this environment: restart the server |
 | `… which the schema does not declare` | The request or response is in a media type missing from `content`; see [monolith.md](references/monolith.md#actions-that-also-serve-html) |
+| `The response has status …, which the schema does not declare` | Add the status to `responses` |
 | An empty 500 response | A `rescue_from` for `ResponseValidationError` doesn't `render` |
 | `UnexpectedStatusError` | The status isn't declared, e.g. a 401 or 422 from a `before_action` |
 

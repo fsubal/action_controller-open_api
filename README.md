@@ -117,15 +117,17 @@ For actions with a request body (e.g. `create`, `update`):
 
 ### 2. Enable request/response validation
 
-The `validate_by_openapi_schema!` method is automatically available in all controllers. Use it as an `around_action`:
+These methods are automatically available in all controllers:
+
+| Method | Use as | Validates |
+| --- | --- | --- |
+| `validate_by_openapi_schema!` | `around_action` | The request, then the response |
+| `validate_request_by_openapi_schema!` | `before_action` | The request |
+| `validate_response_by_openapi_schema!` | `after_action` | The response |
 
 ```ruby
 class ItemsController < ApplicationController
-  # Validate all actions
   around_action :validate_by_openapi_schema!
-
-  # Or validate specific actions, only in development
-  around_action :validate_by_openapi_schema!, only: [:show, :create], if: -> { Rails.env.development? }
 
   def show
     item = Item.find(params[:id])
@@ -140,6 +142,27 @@ end
 ```
 
 Where code reloading is enabled (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), schema files are read on every request, so edits take effect without restarting the server. Otherwise each schema is read once and cached until the process restarts.
+
+#### Validating only requests in production
+
+A response is validated after the action has run, so a mismatch turns a request that succeeded, and may have saved a record, into a 500. To refuse invalid requests everywhere but check responses only in development and test:
+
+```ruby
+class ApplicationController < ActionController::Base
+  before_action :validate_request_by_openapi_schema!
+  after_action :validate_response_by_openapi_schema!, unless: -> { Rails.env.production? }
+end
+```
+
+An `after_action` doesn't run when a `before_action` has rendered, so a 401 from one isn't validated this way. With `validate_by_openapi_schema!` it is, if that `before_action` is declared later.
+
+#### Undeclared statuses
+
+A response whose status isn't among the schema's `responses` raises `ResponseValidationError`, so declare every status the action returns, by number (`"404"`), by class (`"4XX"`) or as `"default"`. These pass undeclared:
+
+- 304, which answers a conditional GET (`stale?`) in place of a 200
+- a response in a non-JSON type that the client requested, such as the redirect after an HTML form post (the [test helper](#testing) doesn't allow this)
+- any response, if the schema has no `responses` at all
 
 #### Actions that also serve HTML
 
@@ -180,12 +203,12 @@ class ItemsController < ApplicationController
 end
 ```
 
-It handles nested objects, arrays, and `$ref` references automatically. Query and path parameters are also included; header and cookie parameters are excluded (they are not part of the Rails params hash).
+It handles nested objects, arrays, and `$ref` references automatically. Query parameters are also included. Path parameters are excluded, so that `item.update!(openapi_params)` doesn't assign `id`: read them from `params`, as in `Item.new(user_id: params[:user_id], **openapi_params)`. Header and cookie parameters are excluded too (they are not part of the Rails params hash).
 
 When validation fails:
 
 - **Invalid request** (bad parameters or request body) — raises `ActionController::OpenApi::RequestValidationError`
-- **Invalid response** (response body doesn't match schema) — raises `ActionController::OpenApi::ResponseValidationError`
+- **Invalid response** (response body doesn't match schema, or its status isn't declared) — raises `ActionController::OpenApi::ResponseValidationError`
 
 Both inherit from `ActionController::OpenApi::Error` (which inherits from `StandardError`). You can rescue them in your controller:
 

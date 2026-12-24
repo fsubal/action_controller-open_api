@@ -26,6 +26,7 @@ export const { fromOperation } = createClient({
 `validate_by_openapi_schema!` checks JSON against the `application/json` schema. For anything else:
 
 - **HTML responses** pass when the client asked for HTML, as a browser does. HTML in reply to `Accept: application/json` or `*/*` (the default of `fetch` and curl) raises, since the action may be returning it by mistake.
+- **Redirects and other statuses of the page** needn't be declared either, by the same rule. A redirect in reply to a JSON request raises.
 - **HTML form posts** raise `RequestValidationError` unless the schema declares them. Declare the type the form sends; `multipart/form-data` may have a schema of its own, which is then checked. The client goes on sending JSON.
 
   ```yaml
@@ -36,7 +37,7 @@ export const { fromOperation } = createClient({
       application/x-www-form-urlencoded: {}
   ```
 
-- **`conform_to_openapi_schema`** ignores what was requested and fails on any undeclared type, so use it on the JSON response: `get "/users/1", as: :json`, or an `Accept` header.
+- **`conform_to_openapi_schema`** ignores what was requested and fails on any undeclared type or status, so use it on the JSON response: `get "/users/1", as: :json`, or an `Accept` header.
 - Don't declare `text/html` in a response only to silence an error: `data` in TypeScript then becomes a union with `Blob`.
 
 ## vite_ruby

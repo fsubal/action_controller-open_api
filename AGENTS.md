@@ -16,7 +16,7 @@
 ```
 lib/action_controller/open_api/
 ├── railtie.rb              # Hooks into Rails; includes ControllerMethods
-├── controller_methods.rb   # around_action :validate_by_openapi_schema!
+├── controller_methods.rb   # validate_by_openapi_schema! (around), validate_{request,response}_by_openapi_schema! (before / after)
 ├── schema_file.rb          # Schema file extensions and parsing (JSON / JSONC / YAML)
 ├── schema_finder.rb        # Discovers .schema.{json,jsonc,yaml,yml} in view paths
 ├── schema_resolver.rb      # Parses and caches schema files
@@ -34,7 +34,7 @@ lib/action_controller/open_api/
 └── tasks/                  # Rake task for static OpenAPI + Redoc generation
 ```
 
-Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema via `SchemaResolver` → `SchemaFinder`, then runs `RequestValidator#validate!` before yielding and `ResponseValidator#validate!` after.
+Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema via `SchemaResolver` → `SchemaFinder`, then runs `RequestValidator#validate!` before yielding and `ResponseValidator#validate!` after. `validate_request_by_openapi_schema!` and `validate_response_by_openapi_schema!` do one side each.
 
 ## TypeScript package
 

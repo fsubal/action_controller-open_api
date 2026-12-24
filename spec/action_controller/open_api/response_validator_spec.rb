@@ -123,21 +123,37 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
       expect { described_class.new(schema).validate!(response) }.not_to raise_error
     end
 
-    it "skips validation when status is not matched" do
-      schema = {
-        "responses" => {
-          "200" => {
-            "content" => {
-              "application/json" => {
-                "schema" => { "type" => "object" }
-              }
-            }
-          }
-        }
-      }
-      response = mock_response(status: 404, body: "not found")
+    describe "a status that the schema does not declare" do
+      def validate(status, responses: { "200" => {}, "4XX" => {} }, **options)
+        response = mock_response(status: status, body: "", **options.slice(:media_type))
+        described_class.new("responses" => responses).validate!(response, **options.slice(:requested_formats))
+      end
 
-      expect { described_class.new(schema).validate!(response) }.not_to raise_error
+      it "raises, naming it and those declared" do
+        expect { validate(500) }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError, /status 500.*declared: 200, 4XX/)
+      end
+
+      it "raises when no status is declared" do
+        expect { validate(200, responses: {}) }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError, /declared: none/)
+      end
+
+      it "passes for a class, a default and a status without a value" do
+        expect { validate(404) }.not_to raise_error
+        expect { validate(500, responses: { "default" => {} }) }.not_to raise_error
+        expect { validate(204, responses: { "204" => nil }) }.not_to raise_error
+      end
+
+      it "passes for 304, which a conditional GET answers in place of 200" do
+        expect { validate(304) }.not_to raise_error
+      end
+
+      it "passes for a non-JSON response that the client requested, such as a page's redirect" do
+        expect { validate(302, media_type: "text/html", requested_formats: ["text/html"]) }.not_to raise_error
+        expect { validate(302, media_type: "text/html", requested_formats: ["application/json"]) }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError, /302/)
+      end
     end
 
     it "skips validation for non-JSON content types" do

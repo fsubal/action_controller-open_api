@@ -9,13 +9,22 @@ module ActionController
 
       private
 
+      # For `around_action`: both of the below.
       def validate_by_openapi_schema!
-        RequestValidator.new(openapi_schema).validate!(request) if openapi_schema
+        validate_request_by_openapi_schema!
         yield
-        validate_response_by_openapi_schema! if openapi_schema
+        validate_response_by_openapi_schema!
       end
 
+      # For `before_action`.
+      def validate_request_by_openapi_schema!
+        RequestValidator.new(openapi_schema).validate!(request) if openapi_schema
+      end
+
+      # For `after_action`.
       def validate_response_by_openapi_schema!
+        return unless openapi_schema
+
         ResponseValidator.new(openapi_schema).validate!(response, requested_formats: request.formats)
       rescue ResponseValidationError
         discard_rendered_response

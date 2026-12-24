@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `validate_request_by_openapi_schema!` (for `before_action`) and `validate_response_by_openapi_schema!` (for `after_action`) validate one side only, e.g. only requests in production. `validate_by_openapi_schema!` still does both
 - `skills/action-controller-open-api`: an agent skill for setting up the gem and the TypeScript package in a Rails project
 - `action_controller_openapi:routes` writes each schema file's path and method to `config/openapi_routes.json`, so that the TypeScript client can be called as `fromOperation(usersShow)` (prototype)
 - `packages/content-mapper`: a TypeScript 7.1 content mapper that types imports of `.schema.yaml`, `.schema.yml` and `.schema.jsonc` files, with a typed `fetch` client (not on npm yet)
@@ -16,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Basic Rails integration via Railtie
 
 ### Changed
+- A response whose status the schema doesn't declare raises `ResponseValidationError`, and fails the test helper and `conform_to_openapi_schema`. It passed unchecked. 304, and a non-JSON response that the client requested, still pass; the test helper allows only the 304
+- `openapi_params` no longer includes path parameters, so `item.update!(openapi_params)` doesn't assign `id`. Read them from `params`
 - Schema files are named `show.schema.yaml`, without the leading underscore. A file still named `_show.schema.yaml` is ignored, with a warning. After renaming, run `bin/rails action_controller_openapi:routes` again and change the TypeScript imports
 - Schemas are OpenAPI 3.1 throughout. The generated document says `3.1.0` instead of `3.0.3`, and the TypeScript package ignores `nullable`, as validation already did. Write `type: [string, "null"]` instead
 - When response validation fails, the response that the action rendered is discarded and its status set to 500 before `ResponseValidationError` is raised. A `rescue_from` handler that does not render, which used to send the original response, now sends an empty 500
