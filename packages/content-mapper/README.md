@@ -121,7 +121,7 @@ Schemas are read as the gem reads them:
 
 - They are OpenAPI 3.1, so a nullable string is `type: [string, "null"]`. OpenAPI 3.0's `nullable` is ignored.
 - `$ref` resolves `#/$defs/<name>` inside a schema. Any other is an error in the file.
-- YAML is 1.1, so an unquoted `yes` or `off` is a boolean. Aliases and unquoted dates, which the gem refuses, are errors.
+- YAML is 1.1, so an unquoted `yes` or `off` is a boolean, but as a key it is the string as written (`no: { type: integer }`). Aliases and unquoted dates, which the gem refuses, are errors.
 - The body is `application/json`, or else `multipart/form-data`, where a `format: binary` string is a `Blob`.
 - JSON responses are parsed and other content is a `Blob`. A status that declares both has a union of the two, read by the response's content type. Ask for the other content with `options.headers.Accept`.
 - A definition with a file in it has a second type for forms, `Schemas["<name>Form"]`.
@@ -135,7 +135,6 @@ Queries and forms are written the way Rails reads them: `ids[]=1&ids[]=2`, `filt
 - With `module: nodenext`, the `package.json` nearest the views needs `"type": "module"`. Without it TypeScript takes the schema files for CommonJS, and the default import is the whole module. `moduleResolution: bundler` has no such need.
 - Go to definition doesn't reach into a schema file.
 - `readOnly` and `writeOnly` don't change the types.
-- The gem doesn't convert the items of an array query parameter, so it rejects `items: { type: integer }` there.
 
 ## Development
 

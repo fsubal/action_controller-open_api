@@ -21,6 +21,8 @@ lib/action_controller/open_api/
 ├── schema_finder.rb        # Discovers .schema.{json,jsonc,yaml,yml} in view paths
 ├── schema_resolver.rb      # Parses and caches schema files
 ├── media_type.rb           # Matches a media type against an OpenAPI content object
+├── applicable_schemas.rb   # Collects what $ref, allOf, anyOf and oneOf say about one value
+├── parameter_coercion.rb   # Converts strings of URLs and forms to their schema's types
 ├── request_validator.rb    # Validates params + request body against schema
 ├── response_validator.rb   # Validates response body against schema
 ├── action_parameter.rb     # Derives Rails permit list from OpenAPI schema (used by openapi_params)

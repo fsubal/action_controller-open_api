@@ -19,6 +19,12 @@ module ActionController
       end
     end
 
+    class InvalidSchemaFileError < Error
+      def initialize(path, reason)
+        super("Could not read the schema file #{path}: #{reason}")
+      end
+    end
+
     class ResponseValidationError < Error
       attr_reader :validation_errors
 

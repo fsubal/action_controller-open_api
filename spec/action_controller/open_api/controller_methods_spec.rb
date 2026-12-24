@@ -95,6 +95,7 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
       it "returns a permitted params object derived from the schema" do
         raw_params = ActionController::Parameters.new("name" => "widget", "extra" => "ignored")
         allow(controller).to receive(:params).and_return(raw_params)
+        controller.request = double("request", media_type: "application/json")
 
         result = controller.openapi_params
 

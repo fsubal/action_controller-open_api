@@ -8,11 +8,12 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     allow(req).to receive(:path_parameters).and_return(path)
     allow(req).to receive(:headers).and_return(headers)
     allow(req).to receive(:cookie_jar).and_return({})
-    allow(req).to receive(:media_type).and_return("application/json")
+    allow(req).to receive(:media_type).and_return(form ? "multipart/form-data" : "application/json")
     if body
       string_io = StringIO.new(body)
       allow(req).to receive(:body).and_return(string_io)
     end
+    allow(req).to receive(:content_length).and_return(nil)
     allow(req).to receive(:request_parameters).and_return(form || {})
     req
   end
@@ -103,18 +104,45 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
   end
 
   describe "request body validation" do
-    context "when the Rack input is nil" do
-      def schema_requiring(*names)
-        { "requestBody" => { "content" => { "application/json" => { "schema" => { "type" => "object", "required" => names } } } } }
+    describe "a request without a body" do
+      def validate(required:, **request)
+        body = { "content" => { "application/json" => { "schema" => { "type" => "object", "required" => ["name"] } } } }
+        body["required"] = required unless required.nil?
+        req = mock_request(body: "")
+        request.each { |name, value| allow(req).to receive(name).and_return(value) }
+        described_class.new({ "requestBody" => body }).validate!(req)
       end
 
-      let(:request) { mock_request.tap { |req| allow(req).to receive(:body).and_return(nil) } }
+      it "raises if the body is required" do
+        [{}, { body: nil }, { media_type: nil }, { media_type: "multipart/form-data" }].each do |request|
+          expect { validate(required: true, **request) }
+            .to raise_error(ActionController::OpenApi::RequestValidationError, /Missing required request body/)
+        end
+      end
 
-      it "validates it as an empty body" do
-        expect { described_class.new(schema_requiring).validate!(request) }.not_to raise_error
-        expect { described_class.new(schema_requiring("name")).validate!(request) }.to raise_error(
-          ActionController::OpenApi::RequestValidationError, /name/
-        )
+      it "passes if it is not, which is the default" do
+        [false, nil].each do |required|
+          expect { validate(required: required) }.not_to raise_error
+          expect { validate(required: required, body: nil) }.not_to raise_error
+        end
+      end
+
+      it "takes a form without fields for a body" do
+        form = { media_type: "multipart/form-data", content_length: "20" }
+        content = { "multipart/form-data" => { "schema" => { "type" => "object" } } }
+        req = mock_request(form: {})
+        allow(req).to receive(:content_length).and_return("20")
+
+        expect { described_class.new({ "requestBody" => { "required" => true, "content" => content } }).validate!(req) }.not_to raise_error
+        content["multipart/form-data"]["schema"]["required"] = ["name"]
+        expect { described_class.new({ "requestBody" => { "content" => content } }).validate!(req) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
+        expect { validate(required: false, **form) }.to raise_error(ActionController::OpenApi::RequestValidationError, /not declare/)
+      end
+
+      it "still validates an empty object" do
+        expect { validate(required: false, body: StringIO.new("{}")) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
       end
     end
 
@@ -207,6 +235,7 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     let(:form_schema) do
       {
         "requestBody" => {
+          "required" => true,
           "content" => {
             "multipart/form-data" => {
               "schema" => {
@@ -237,6 +266,7 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     it "passes when a required file field (format: binary) is present" do
       schema = {
         "requestBody" => {
+          "required" => true,
           "content" => {
             "multipart/form-data" => {
               "schema" => {
@@ -258,6 +288,7 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     it "raises when a required file field is missing" do
       schema = {
         "requestBody" => {
+          "required" => true,
           "content" => {
             "multipart/form-data" => {
               "schema" => {
@@ -298,6 +329,85 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     end
   end
 
+  describe "values of a URL or a form" do
+    def validate_query(value, schema, defs: {})
+      parameter = { "name" => "q", "in" => "query", "schema" => schema }
+      described_class.new({ "$defs" => defs, "parameters" => [parameter] }).validate!(mock_request(query: { "q" => value }))
+    end
+
+    let(:object) { { "type" => "object", "properties" => { "age" => { "type" => "integer" } } } }
+
+    it "are converted to nullable, array and object types" do
+      expect { validate_query("1", { "type" => ["integer", "null"] }) }.not_to raise_error
+      expect { validate_query(["1", "2"], { "type" => "array", "items" => { "type" => "integer" } }) }.not_to raise_error
+      expect { validate_query({ "age" => "1" }, object) }.not_to raise_error
+    end
+
+    it "are converted through $ref and compositions" do
+      expect { validate_query({ "age" => "1" }, { "allOf" => [{ "$ref" => "#/$defs/A" }] }, defs: { "A" => { "$ref" => "#/$defs/B" }, "B" => object }) }
+        .not_to raise_error
+    end
+
+    it "are converted where another constraint excludes the string that an alternative allows" do
+      either = { "anyOf" => [{ "type" => "integer" }, { "type" => "string" }] }
+
+      expect { validate_query("42", either.merge("type" => "integer")) }.not_to raise_error
+      expect { validate_query("42", { "allOf" => [either, { "type" => "number" }] }) }.not_to raise_error
+      expect { validate_query({ "a" => "42" }, { "allOf" => [{ "properties" => { "a" => either } }, { "properties" => { "a" => { "type" => "integer" } } }] }) }
+        .not_to raise_error
+      expect { validate_query("42", either.merge("maxLength" => 1)) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+    end
+
+    it "are converted unless an alternative allows the string itself" do
+      [{ "const" => "007" }, { "enum" => ["007", "x"] }].each do |literal|
+        schema = { "oneOf" => [{ "type" => "integer", "minimum" => 10 }, literal] }
+
+        expect { validate_query("007", schema) }.not_to raise_error
+        expect { validate_query("12", schema) }.not_to raise_error
+        expect { validate_query("5", schema) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+      end
+      expect { validate_query("007", { "anyOf" => [{ "type" => "integer", "minimum" => 10 }, { "minLength" => 3 }] }) }.not_to raise_error
+    end
+
+    it "are converted to the types of const and enum" do
+      expect { validate_query("2", { "enum" => [1, 2] }) }.not_to raise_error
+      expect { validate_query("true", { "const" => true }) }.not_to raise_error
+      expect { validate_query("5.0", { "type" => "number", "enum" => [5] }) }.not_to raise_error
+      expect { validate_query("3", { "enum" => [1, 2] }) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+    end
+
+    it "are converted by the alternative that names the property" do
+      schema = { "oneOf" => [{ "required" => ["n"], "properties" => { "n" => { "type" => "integer" } } }, { "required" => ["m"] }] }
+
+      expect { validate_query({ "n" => "5" }, schema) }.not_to raise_error
+    end
+
+    it "are refused where they are not of the type" do
+      ["x", "0x1A", "1_000", ""].each do |value|
+        expect { validate_query(value, { "type" => "integer" }) }.to raise_error(ActionController::OpenApi::RequestValidationError)
+      end
+      expect { validate_query(["1", "x"], { "type" => "array", "items" => { "type" => "integer" } }) }
+        .to raise_error(ActionController::OpenApi::RequestValidationError)
+    end
+
+    it "stay strings where a string is allowed" do
+      expect { validate_query("1", { "type" => ["integer", "string"], "maxLength" => 1, "not" => { "type" => "integer" } }) }.not_to raise_error
+    end
+
+    it "are converted in a form, with files as strings" do
+      file = double("uploaded_file", original_filename: "a.png")
+      properties = {
+        "age" => { "type" => "integer" }, "price" => { "type" => "number" }, "active" => { "type" => "boolean" },
+        "files" => { "type" => "array", "items" => { "type" => "string", "format" => "binary" } }
+      }
+      schema = { "requestBody" => { "content" => { "multipart/form-data" => { "schema" => { "type" => "object", "properties" => properties } } } } }
+      validate = ->(form) { described_class.new(schema).validate!(mock_request(form: form)) }
+
+      expect { validate.call("age" => "5", "price" => "1.5", "active" => "false", "files" => [file]) }.not_to raise_error
+      expect { validate.call("active" => "maybe") }.to raise_error(ActionController::OpenApi::RequestValidationError, /active/)
+    end
+  end
+
   describe "request media types" do
     let(:json_content) do
       { "application/json" => { "schema" => { "type" => "object", "required" => ["name"] } } }
@@ -328,6 +438,21 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     it "does not parse a declared non-JSON body as JSON" do
       expect { validate(json_content.merge(urlencoded => {}), body: "name=test", media_type: urlencoded) }
         .not_to raise_error
+    end
+
+    it "validates a declared urlencoded body against its schema" do
+      content = { urlencoded => { "schema" => { "type" => "object", "required" => ["age"], "properties" => { "age" => { "type" => "integer" } } } } }
+
+      expect { validate(content, form: { "age" => "5" }, media_type: urlencoded) }.not_to raise_error
+      expect { validate(content, form: { "age" => "x" }, media_type: urlencoded) }
+        .to raise_error(ActionController::OpenApi::RequestValidationError, /age/)
+    end
+
+    it "validates JSON declared with a suffix or a charset" do
+      { "application/vnd.api+json" => "application/vnd.api+json", "application/json; charset=utf-8" => "application/json" }.each do |declared, sent|
+        expect { validate({ declared => json_content.values.first }, body: '{"a": 1}', media_type: sent) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
+      end
     end
 
     it "validates a multipart body against its own schema when JSON is declared too" do

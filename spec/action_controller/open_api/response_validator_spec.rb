@@ -217,6 +217,16 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
         .to raise_error(ActionController::OpenApi::ResponseValidationError)
     end
 
+    it "validates JSON declared with a suffix or a charset" do
+      { "application/problem+json" => "application/problem+json", "application/json; charset=utf-8" => "application/json" }.each do |declared, sent|
+        schema = { "responses" => { "200" => { "content" => { declared => { "schema" => { "required" => ["title"] } } } } } }
+
+        expect { validate(schema, media_type: sent, body: '{"title": "a"}') }.not_to raise_error
+        expect { validate(schema, media_type: sent, body: "{}") }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError, /title/)
+      end
+    end
+
     it "validates undeclared +json responses against the application/json schema" do
       type = "application/vnd.api+json"
 

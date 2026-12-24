@@ -39,6 +39,12 @@ RSpec.describe ActionController::OpenApi::SchemaFile do
       expect(schema["parameters"]).to eq [{ "schema" => { "enum" => [1, 2], "x-labels" => { "1" => "one" } } }]
     end
 
+    it "names the file it cannot read" do
+      { "a.schema.yaml" => "a: [1", "b.schema.yaml" => "a: 2024-01-01", "c.schema.json" => "{", "d.schema.jsonc" => "/*" }.each do |name, content|
+        expect { parse(name, content) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError, /#{name}: (?!\(<unknown>)/)
+      end
+    end
+
     # packages/content-mapper reads the same files, and must read them alike.
     Pathname(__dir__).join("../../fixtures/schema_files").glob("*.schema.*").each do |path|
       it "reads #{path.basename} as its expected JSON" do
