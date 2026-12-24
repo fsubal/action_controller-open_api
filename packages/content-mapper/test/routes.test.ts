@@ -155,3 +155,46 @@ test("tsc --watch reads the routes again when they appear or change", { timeout:
   write("config/openapi_routes.json", routes("/users/{user_id}"));
   await reports(/no path parameter[\s\S]*Found 1 error/);
 });
+
+// The routes are beside the tsconfig's directory, not above it, so only the last build says where they are.
+for (const [name, compilerOptions] of Object.entries({
+  "beside the tsconfig": { noEmit: true },
+  "where tsBuildInfoFile says": { noEmit: true, tsBuildInfoFile: "cache/tsc.json" },
+  "in outDir": { outDir: "dist" },
+  "in outDir, below rootDir": { outDir: "../out", rootDir: ".." },
+})) {
+  test(`an incremental tsc in web/ follows the routes of api/, with its build info ${name}`, { timeout: 60_000 }, (t) => {
+    const { root, write } = project(t, {
+      [`api/${show}`]: "parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]\nresponses: { '200': {} }\n",
+      "package.json": '{ "type": "module" }',
+      "web/main.ts": `import { createClient } from "action-controller-open-api/client";\nimport show from "../api/${show}";\ncreateClient().fromOperation(show);\n`,
+      "web/tsconfig.json": JSON.stringify({ compilerOptions: { incremental: true, module: "esnext", moduleResolution: "bundler", target: "es2023", strict: true, types: [], ...compilerOptions }, contentMappers: [{ package: "action-controller-open-api" }], files: ["main.ts"] }),
+    });
+    symlinkSync(modules, join(root, "node_modules"));
+    const tsc = (...args: string[]) => {
+      const { status, stdout, stderr } = spawnSync("node", ["../node_modules/typescript/bin/tsc", ...args, "--runExternalCode"], { cwd: join(root, "web"), encoding: "utf8" });
+      return { status, output: `${stdout}${stderr}` };
+    };
+    const passes = () => {
+      const { status, output } = tsc();
+      assert.equal(status, 0, output);
+    };
+    const fails = (expected: RegExp) => {
+      const { status, output } = tsc();
+      assert.notEqual(status, 0, "tsc kept the old routes");
+      assert.match(output, expected);
+    };
+
+    fails(/Property 'route' is missing/);
+    write("api/config/openapi_routes.json", routes("/users/{id}"));
+    passes();
+    passes();
+    write("api/config/openapi_routes.json", routes("/users/{user_id}"));
+    fails(/no path parameter/);
+    write("api/config/openapi_routes.json", routes("/users/{id}"));
+    passes();
+    // Unchanged routes keep what was built.
+    tsc("-b");
+    assert.match(tsc("-b", "--verbose").output, /is up to date/);
+  });
+}
