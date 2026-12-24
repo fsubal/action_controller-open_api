@@ -130,6 +130,27 @@ The first time, `git add` the file before relying on that check: `git diff` igno
 
 A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning. An action with several routes gets the first. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
 
+## The documentation page
+
+Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. API-only Rails needs nothing more.
+
+- **The visitor's browser loads Redoc 2.5.4 from the jsDelivr CDN**, checked against a hash. Keep this default where the CDN can be reached.
+- Without network access, or where a Content Security Policy blocks jsDelivr, put the file in `public/` and point to it:
+
+  ```sh
+  npm pack redoc@2.5.4
+  tar -xzOf redoc-2.5.4.tgz package/bundles/redoc.standalone.js > public/redoc.standalone.js
+  ```
+
+  ```ruby
+  # config/initializers/openapi.rb
+  ActionController::OpenApi.configure { |config| config.redoc_js_source = "/redoc.standalone.js" }
+  ```
+
+- For another version from a CDN, set `redoc_js_source` to its URL and `redoc_js_integrity` to its `sha384-…` hash. Without the hash, the browser runs whatever the CDN serves.
+- **Only Redoc 2 works.** Version 3, which `latest` URLs serve, leaves the page blank.
+- The page has an inline script too, which a Content Security Policy must allow even with a copy in `public/`.
+
 ## Configure TypeScript
 
 ```jsonc
@@ -198,6 +219,7 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | Rails still validates against the old schema | Code reloading is off in this environment: restart the server |
 | `… which the schema does not declare` | The request or response is in a media type missing from `content`; see [monolith.md](references/monolith.md#actions-that-also-serve-html) |
 | `The response has status …, which the schema does not declare` | Add the status to `responses` |
+| A blank documentation page | The browser's console says why: the CDN or the inline script is blocked, or `redoc_js_source` is Redoc 3 |
 | An empty 500 response | A `rescue_from` for `ResponseValidationError` doesn't `render` |
 | `UnexpectedStatusError` | The status isn't declared, e.g. a 401 or 422 from a `before_action` |
 
