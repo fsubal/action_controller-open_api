@@ -1,74 +1,144 @@
-# ActionController::OpenApi
+# Architecture
 
-ActionController::OpenApiを用いると、`app/views` 以下に定義したAPIスキーマを利用できます。
+This document explains how `action_controller-open_api` is organized and how its components work together. If you are looking to install and use the gem, start with [README.md](README.md).
 
-## 使い方（例）
+## Core Idea
 
-jqまたはjbuilderのビューがあると仮定します。
+Instead of maintaining a single large OpenAPI file separate from your application, each controller action has its own small **OpenAPI 3.1 Operation Object** schema file placed right next to its view templates:
 
-```
-/app
-    /views
-        /items
-            show.json.jbuilder <--- ふだんどおり
-            show.schema.json <--- 新要素！
+```text
+app/views/items/
+  show.json.jbuilder     # view template
+  show.schema.json       # OpenAPI Operation Object (no path or HTTP method)
 ```
 
-隣に JSON または YAML でスキーマを書けます。paths（/items/{id}） や リクエストメソッド（get）はRailsのルーティングから推論可能なのでユーザーは書く必要はありません。
+Because Rails already knows which URL path and HTTP method map to each `controller#action`, schema files omit `paths` and HTTP verbs. The gem combines the schema files with Rails routing information whenever it builds a full OpenAPI document or exports route mappings.
 
-```json:show.schema.json
-{
-    "summary": "Represents an item",
-    "description": "This resource represents an individual item in the system. Each item is identified by a numeric `id`.",
-    "parameters": [...],
-    "responses": {
-        "200": { ... }
-    }
-}
+## Runtime Flow
+
+`Railtie` automatically includes `ControllerMethods` into every ActionController when Rails loads (no manual `include` is required). It also configures schema caching based on Rails' code-reloading setting.
+
+When a controller enables `around_action :validate_by_openapi_schema!` (or uses `before_action :validate_request_by_openapi_schema!` / `after_action :validate_response_by_openapi_schema!` separately), a request flows like this:
+
+```text
+Incoming request
+  │
+  ▼
+ControllerMethods#validate_by_openapi_schema!
+  │
+  ├─► SchemaResolver ──► SchemaFinder ──► SchemaFile.parse
+  │     (finds & caches <action>.schema.{json,jsonc,yaml,yml})
+  │
+  ├─► RequestValidator#validate!(request)
+  │     (coerces string inputs via ParameterCoercion and validates
+  │      parameters & requestBody against JSON Schema 2020-12;
+  │      raises RequestValidationError on failure)
+  │
+  ├─► yield  (runs controller action; action may call `openapi_params`,
+  │           which delegates to ActionParameter)
+  │
+  └─► ResponseValidator#validate!(response, requested_formats:)
+        (checks declared status & body against JSON Schema 2020-12;
+         on failure, discards rendered response, sets status 500,
+         and raises ResponseValidationError)
 ```
 
-このファイルがある状態で、controllerで以下のように記述できます。
+If no schema file exists for the current action, validation is skipped. Calling `openapi_params` without a schema file raises `MissingSchemaError`.
 
-```ruby:items_controller.rb
-class ItemsController < ApplicationController
-    around_action :validate_by_openapi_schema!, if: -> { Rails.env.development? }, only: :show
+## Module Overview
 
-    def show
-        # ...
-    end
-end
-```
+All gem code lives under `lib/action_controller/open_api/`:
 
-メソッドはすべての controller に自動で追加されるので、`include` は不要です。
+| File | Responsibility |
+| --- | --- |
+| `railtie.rb` | Hooks into Rails on boot, includes `ControllerMethods`, configures schema caching from `app.config.cache_classes`, and loads rake tasks. |
+| `controller_methods.rb` | Provides `validate_by_openapi_schema!`, `validate_request_by_openapi_schema!`, `validate_response_by_openapi_schema!`, `openapi_schema`, and `openapi_params`. Discards the rendered response before re-raising `ResponseValidationError`. |
+| `schema_file.rb` | Defines supported extensions and precedence (`.schema.json` > `.schema.jsonc` > `.schema.yaml` > `.schema.yml`) and parses files, wrapping parse errors in `InvalidSchemaFileError`. |
+| `schema_file/jsonc.rb` | Strips `//` and `/* */` comments and trailing commas from `.schema.jsonc` before passing the text to `JSON.parse`. |
+| `schema_finder.rb` | Searches controller `view_paths` for a single action's schema (`#find`) or all schema files (`#find_all`). Ignores legacy `_<action>.schema.*` files and warns once per process per file. |
+| `schema_resolver.rb` | Wraps `SchemaFinder` and `SchemaFile` with optional caching keyed by controller path, action name, and view paths. |
+| `media_type.rb` | Matches a request or response media type against an OpenAPI `content` object (exact match first, then narrowest wildcard range such as `text/*` before `*/*`; handles `+json` subtypes and form types). |
+| `definitions.rb` | Resolves local `#/$defs/<name>` references (including percent-encoded names and JSON Pointer escapes), identifies where references can appear (skipping literal data like `const`/`enum`/`default`/`example`), and bundles required `$defs` into standalone schemas. |
+| `applicable_schemas.rb` | Recursively collects schemas that apply to the same value by following `$ref`, `allOf`, `anyOf`, and `oneOf`. |
+| `parameter_coercion.rb` | Coerces string values from URLs, headers, and forms into the `integer`, `number`, `boolean`, or `array` types required by the schema (leaving invalid strings intact for validation to reject). |
+| `request_validator.rb` | Validates `query`, `path`, `header`, and `cookie` parameters and the request body against JSON Schema 2020-12 via `json_schemer`. |
+| `response_validator.rb` | Verifies the response status (exact code, wildcard like `4XX`, or `default`) and validates JSON response bodies against JSON Schema 2020-12 via `json_schemer`. |
+| `action_parameter.rb` | Converts an action's `requestBody` properties and `query` parameters into a Rails `params.permit(...)` list, raising `RecursiveSchemaError` on self-referential schemas. |
+| `route_inspector.rb` | Finds the first matching route in `Rails.application.routes.routes`, converts `:id` segments to `{id}`, and checks whether `DocumentPage::Engine` is mounted at a path. |
+| `route_exporter.rb` | Pairs every application schema file with its route and writes `config/openapi_routes.json` for the TypeScript content mapper. |
+| `component_schemas.rb` | Gathers `$defs` from all schema files into `components/schemas`, deduplicating identical schemas, qualifying conflicts with the action name, sanitizing component names, and updating `$ref` and `discriminator.mapping` targets. |
+| `document_builder.rb` | Assembles schema files, routes, `info`, and `security_schemes` into an OpenAPI `3.1.0` document. |
+| `errors.rb` | Defines `Error`, `RequestValidationError`, `ResponseValidationError`, `MissingSchemaError`, `RecursiveSchemaError`, and `InvalidSchemaFileError`. |
+| `test_helper.rb` / `test_helper/assertion.rb` | Implements `assert_response_conforms_to_openapi_schema` for Minitest and RSpec. |
+| `rspec.rb` | Defines the `conform_to_openapi_schema` RSpec matcher and includes `TestHelper` in `type: :request` specs. |
+| `document_page/` | Mountable Rails Engine (`ActionController::OpenApi::DocumentPage::Engine`) serving `openapi.json` and the Redoc UI page. |
+| `tasks/action_controller_openapi.rake` | Defines `precompile`, `routes`, `operation`, `schema:response`, and `schema:request_body` rake tasks. |
 
-URLパラメータやリクエストボディがおかしい場合は `RequestValidationError` を、レスポンスがスキーマにマッチしない場合は `ResponseValidationError` を raise します。rescue しなければ、どちらも Rails が500を返します。リクエストの誤りを400で返すには `rescue_from` を書いてください（例は [README](README.md#4-handle-validation-errors)）。
+## Key Design Decisions
 
-### スキーマの書き方
+### OpenAPI 3.1 and JSON Schema 2020-12
 
-基本的には OpenAPI 3.1 の [Operation Object](https://spec.openapis.org/oas/v3.1.0#operation-object) に沿ってください。
+Every validator calls `JSONSchemer.schema(schema, meta_schema: JSONSchemer.draft202012)` explicitly so that an application's global `JSONSchemer.configure` settings cannot accidentally switch the schema dialect. `DocumentBuilder` outputs `"openapi": "3.1.0"`.
 
-おすすめの手順としては
+### Schema File Naming, Formats, and TypeScript Parity
 
-1. 先に jbuilder や jb でレスポンスを記述する
-2. AIエージェントまたはAIエディタに 1 の内容をもとに JSON Schema を書かせる
-3. 開発環境でエラーになるかを確認し、必要に応じて修正する
+Schema files sit beside view templates as `<action>.schema.{json,jsonc,yaml,yml}` with no leading underscore (legacy `_<action>` files are skipped with a single warning per process). Extensions are checked in order: `.schema.json`, `.schema.jsonc`, `.schema.yaml`, `.schema.yml`.
 
-## ドキュメント生成
+- `.schema.jsonc` exists because TypeScript content mappers cannot claim `.json` files. Using `.jsonc` (or YAML) lets both Ruby and TypeScript import the exact same file.
+- `SchemaFile::JSONC` replaces comments with spaces rather than removing them outright so `JSON.parse` error positions still match the original file.
+- `SchemaFile.parse_yaml` parses the YAML AST first and double-quotes unquoted mapping keys (except merge keys `<<`) before calling `YAML.safe_load(..., permitted_classes: [Symbol])`. That prevents YAML 1.1 from turning status keys like `200:` into integers or property names like `no:` / `on:` into booleans.
+- Both the Ruby gem tests and the TypeScript package tests run against the shared fixtures in `spec/fixtures/schema_files/` to keep parsing behavior identical.
 
-`.schema.json` をまとめて1つの OpenAPI ドキュメントを作ることができます。
+### Schema Caching and View Paths
 
-### Mountable Engine
+`Railtie` initializes `SchemaResolver` with `cache: app.config.cache_classes` (in Rails 7.1+, `config.enable_reloading = true` sets `cache_classes` to `false`).
 
-以下のようにルーティングにマウントすると、ランタイムで `.schema.json` を収集して Redoc をレンダリングします。主にdevelopment用です。
+- When caching is off (typical in `development`), edited, added, and removed schema files take effect on the next request without restarting the server.
+- When caching is on, results—including `nil` when no file exists—are cached per `[controller_path, action_name, view_paths]` so controllers that call `prepend_view_path` dynamically do not leak schemas across requests.
 
-```ruby
-mount ActionController::OpenApi::DocumentPage::Engine, at: "/admin/openapi"
-```
+### Media Types, Statuses, and Coercion
 
-### Rakeタスク
+- **Requests (`RequestValidator`):** A missing request body passes unless `requestBody.required` is `true` (for form media types, `content_length` is also checked because Rails may have already consumed `request.body`). If a media type is declared in `content`, JSON (including `+json`) and form bodies are validated against their schema; other declared types are skipped. Undeclared media types are **not** skipped—they are checked against the declared JSON schema (or else form schema) so a client cannot bypass validation by changing `Content-Type`.
+- **String coercion (`ParameterCoercion`):** Because URLs, headers, and forms only carry strings, values are coerced to `integer`, `number`, `boolean`, or `array` according to the schema (following `$ref`, `allOf`, `anyOf`, `oneOf`, `const`, and `enum`). Invalid strings (including `0x1A`, `1_000`, `"1"`/`"0"` for booleans, or values disallowed by a string branch) are left unchanged for `json_schemer` to reject.
+- **Responses (`ResponseValidator`):** Undeclared statuses raise `ResponseValidationError`, except for `304`, a non-JSON response matching `request.formats`, or a bodyless response when a non-JSON page was requested. Wildcard `*/*` (the default of `fetch`) does **not** count as explicitly requesting HTML.
+- **Tests (`TestHelper::Assertion`):** Calls `ResponseValidator#validate!(response)` without `requested_formats`, so tests fail on every undeclared status (except `304`) and every undeclared media type regardless of `Accept`.
 
-以下のタスクを実行すると、`.schema.json` を収集して Redoc をプリコンパイルします。静的にホストする用途です。
+### Discarding Responses on Validation Failure
 
-```
-bin/rails action_controller_openapi:precompile
-```
+Because response validation runs **after** the action has rendered, a `rescue_from ResponseValidationError` handler calling `render` would otherwise raise `AbstractController::DoubleRenderError` and hide the validation error.
+
+When `ResponseValidationError` is raised and the response is not already committed (for example, by `ActionController::Live`), `ControllerMethods#discard_rendered_response` resets the response body (including `@_response_body`), removes `Content-Type` and `Location`, and sets the status to `500`. A `rescue_from` handler can then render cleanly, and a handler that renders nothing returns an empty `500` rather than leaking the invalid response with a `200` status.
+
+### Strong Parameters (`ActionParameter`)
+
+`ActionParameter` picks the `requestBody` schema matching the request's media type (falling back to JSON, then form) plus `query` parameters. It intentionally **excludes** `path` parameters (so `item.update!(openapi_params)` does not assign `id`) and `header`/`cookie` parameters (which are absent from Rails' `params` hash).
+
+Using `ApplicableSchemas`, it combines properties from `$ref`, `allOf`, `anyOf`, and `oneOf` and maps JSON Schema shapes to Rails permit syntax:
+
+- Scalars → `:key`
+- Arrays of scalars → `{ key: [] }`
+- Objects and arrays of objects → `{ key: [nested...] }`
+- Free-form objects (no `properties`, or with `additionalProperties`) → `{ key: {} }`
+
+If a schema also allows null or a scalar alongside an object or array, `:key` is included too so `permit` does not strip the scalar/null value. Outer object schema sets are tracked to detect cycles and raise `RecursiveSchemaError` instead of crashing with `SystemStackError`.
+
+### Document Generation, Redoc, and Route Export
+
+`DocumentBuilder` combines every schema file from `SchemaFinder#find_all` with its route from `RouteInspector`:
+
+- All operation fields are preserved, with `operationId` defaulting to `"<controller_path>#<action_name>"` (adding `_<method>` when one route serves multiple HTTP methods).
+- Optional route segments like `(/:locale)/items` are stripped unless the schema declares their path parameter, and glob segments like `*path` become `{path}`.
+- Query array parameters are renamed to `name[]`, and query object parameters receive `"style": "deepObject"` and `"explode": true` (unless another `style` or `"explode": false` is already set).
+- `ComponentSchemas` moves all `$defs` to `components/schemas`, reusing identical definitions (comparing the definition and everything it transitively references), qualifying conflicting definitions with the action name (e.g. `items.show.User`), sanitizing names to `[A-Za-z0-9._-]`, and updating both `$ref` and `discriminator.mapping` values.
+- `DocumentPage::Engine` serves the live `openapi.json` and Redoc UI page. Redoc JavaScript is loaded via `Configuration#redoc_script_tag`, which defaults to Redoc `2.5.4` on jsDelivr with a pinned SHA-384 SRI hash (no JavaScript bundle is vendored in the gem).
+- `bin/rails action_controller_openapi:precompile` writes `public/openapi/openapi.json` and `public/openapi/index.html` (escaping the embedded JSON with `ERB::Util.json_escape`) and warns if `DocumentPage::Engine` is also mounted at `/openapi`.
+- `RouteExporter` (run via `bin/rails action_controller_openapi:routes`) writes a sorted map of `<relative schema path> => { "path": ..., "method": ... }` to `config/openapi_routes.json` for the TypeScript content mapper. It skips engine views outside `Rails.root`, unrouted actions, routes with optional or glob segments, and routes with multiple or unsupported HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE` are supported).
+
+## Repository Layout
+
+Beyond the Ruby gem in `lib/`, the repository contains:
+
+- `spec/` — RSpec unit tests (run without booting Rails) plus shared fixtures in `spec/fixtures/schema_files/`.
+- `test/dummy/` — A minimal Rails app used for manual testing and integration checks, mounting `DocumentPage::Engine` at `/openapi`.
+- `packages/content-mapper/` — Companion TypeScript 7.1 content mapper and typed `fetch` client. See [`packages/content-mapper/README.md`](packages/content-mapper/README.md).
+- `skills/action-controller-open-api/` — Setup guide for AI coding agents integrating the gem into Rails projects.

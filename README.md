@@ -1,16 +1,24 @@
 # ActionController::OpenApi
 
-A Rails plugin that generates OpenAPI documentation from schema files placed alongside your views, and validates requests and responses against those schemas at runtime.
+A Rails gem that lets you place OpenAPI 3.1 operation schema files next to your view templates in `app/views/`. From those single files, you can:
+
+- **Validate requests and responses** at runtime against your schemas
+- **Derive Rails strong parameters** automatically with `openapi_params`
+- **Generate OpenAPI 3.1 documentation** (served live via Redoc or precompiled as static files)
+- **Verify responses in Minitest and RSpec** with built-in helpers
+- **Import schemas directly in TypeScript 7.1+** with no code generation (via the included [`packages/content-mapper`](packages/content-mapper) package)
+
+**Requirements:** Ruby 2.7+ and Rails 6.0+ (`railties`, `actionpack`, and `json_schemer >= 2.0`).
 
 ## Installation
 
-The gem is not on RubyGems yet. Add this line to your application's Gemfile to install it from GitHub:
+The gem is not published on RubyGems yet. Add it to your `Gemfile` from GitHub:
 
 ```ruby
-gem 'action_controller-open_api', github: 'fsubal/action_controller-open_api'
+gem "action_controller-open_api", github: "fsubal/action_controller-open_api"
 ```
 
-And then execute:
+Then run:
 
 ```bash
 bundle install
@@ -20,9 +28,16 @@ bundle install
 
 ### 1. Define schema files in `app/views`
 
-Place `.schema.json` files (or `.schema.jsonc` / `.schema.yaml` / `.schema.yml`) next to your view templates. The file name must follow the `<action>.schema.json` convention, with no leading underscore (a `_show.schema.json` is ignored with a warning):
+Place a schema file next to the view templates for each controller action. Name it `<action>.schema.<ext>` with **no leading underscore** (legacy `_show.schema.*` files are ignored with a warning).
 
-```
+Supported extensions (in precedence order if more than one exists for the same action):
+
+1. `.schema.json`
+2. `.schema.jsonc` (JSON with `//` and `/* */` comments and trailing commas)
+3. `.schema.yaml`
+4. `.schema.yml`
+
+```text
 app/
   views/
     items/
@@ -32,18 +47,18 @@ app/
       show.json.jbuilder      # your regular view template
 ```
 
-`.schema.jsonc` is JSON that may contain `//` and `/* */` comments and trailing commas. If an action has several schema files, `.schema.json` wins, then `.schema.jsonc`, `.schema.yaml` and `.schema.yml`.
+> **Tip:** If you plan to import your schemas from TypeScript using [`packages/content-mapper`](packages/content-mapper), use `.schema.yaml`, `.schema.yml`, or `.schema.jsonc` instead of `.schema.json`. TypeScript does not let content mappers claim `.json` files.
 
-Each schema file describes the **operation** for that controller action — parameters, request body, and responses — following the [OpenAPI 3.1 Operation Object](https://spec.openapis.org/oas/v3.1.0#operation-object) format. You don't need to specify the path or HTTP method; those are inferred from Rails routes.
+Each file contains an [OpenAPI 3.1 Operation Object](https://spec.openapis.org/oas/v3.1.0#operation-object) describing parameters, request body, and responses. You do **not** need to write the URL path or HTTP method—those are inferred from your Rails routes.
 
-Schemas are those of OpenAPI 3.1, which are JSON Schema 2020-12. Two keywords of OpenAPI 3.0 differ:
+OpenAPI 3.1 uses **JSON Schema 2020-12**, so two common OpenAPI 3.0 keywords differ:
 
-| OpenAPI 3.0 | Write instead |
+| OpenAPI 3.0 | Write instead (OpenAPI 3.1) |
 | --- | --- |
 | `"type": "string", "nullable": true` | `"type": ["string", "null"]` |
-| `"minimum": 0, "exclusiveMinimum": true` (and `exclusiveMaximum`) | `"exclusiveMinimum": 0` |
+| `"minimum": 0, "exclusiveMinimum": true` (or `exclusiveMaximum`) | `"exclusiveMinimum": 0` (or `"exclusiveMaximum": ...`) |
 
-`nullable` is ignored, so `null` is rejected. A boolean `exclusiveMinimum` or `exclusiveMaximum` raises an `ArgumentError` when a number is validated.
+`nullable` is ignored (so `null` is rejected), and a boolean `exclusiveMinimum` or `exclusiveMaximum` raises an `ArgumentError` when validating a number.
 
 ```json
 {
@@ -76,7 +91,7 @@ Schemas are those of OpenAPI 3.1, which are JSON Schema 2020-12. Two keywords of
 }
 ```
 
-For actions with a request body (e.g. `create`, `update`):
+For actions that accept a request body (such as `create` or `update`):
 
 ```json
 {
@@ -115,15 +130,20 @@ For actions with a request body (e.g. `create`, `update`):
 }
 ```
 
-### 2. Enable request/response validation
+A few notes on writing schemas:
 
-These methods are automatically available in all controllers:
+- **Reusable definitions:** You can put shared schemas under `$defs` at the top level of a file and reference them with `"$ref": "#/$defs/Item"`. External `$ref`s and references across files are not supported.
+- **YAML syntax:** YAML files are parsed as YAML 1.1. Unquoted mapping keys such as `200:`, `no:`, and `on:` are kept as strings automatically. Unquoted YAML *values* like `yes`, `no`, `on`, and `off` are parsed as booleans. YAML aliases (`*name`) and unquoted dates are not supported.
+
+### 2. Enable request and response validation
+
+These methods are automatically included in all controllers (no `include` needed). Actions without a matching schema file are skipped, so it is safe to enable them on `ApplicationController`.
 
 | Method | Use as | Validates |
 | --- | --- | --- |
 | `validate_by_openapi_schema!` | `around_action` | The request, then the response |
-| `validate_request_by_openapi_schema!` | `before_action` | The request |
-| `validate_response_by_openapi_schema!` | `after_action` | The response |
+| `validate_request_by_openapi_schema!` | `before_action` | The request only |
+| `validate_response_by_openapi_schema!` | `after_action` | The response only |
 
 ```ruby
 class ItemsController < ApplicationController
@@ -135,17 +155,17 @@ class ItemsController < ApplicationController
   end
 
   def create
-    item = Item.create!(item_params)
+    item = Item.create!(openapi_params)
     render json: item, status: :created
   end
 end
 ```
 
-Where code reloading is enabled (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), schema files are read on every request, so edits take effect without restarting the server. Otherwise each schema is read once and cached until the process restarts.
+When code reloading is enabled (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1—the default in `development`), schema files are read on every request so edits take effect without restarting the server. Otherwise, each schema (including the absence of one) is cached until the process restarts.
 
 #### Validating only requests in production
 
-A response is validated after the action has run, so a mismatch turns a request that succeeded, and may have saved a record, into a 500. To refuse invalid requests everywhere but check responses only in development and test:
+Because responses are validated after the action runs, a response mismatch can turn a request that already succeeded (and may have saved a record) into a `500`. To validate requests everywhere while checking responses only in development and test:
 
 ```ruby
 class ApplicationController < ActionController::Base
@@ -154,28 +174,33 @@ class ApplicationController < ActionController::Base
 end
 ```
 
-An `after_action` doesn't run when a `before_action` has rendered, so a 401 from one isn't validated this way. With `validate_by_openapi_schema!` it is, if that `before_action` is declared later.
+Note that an `after_action` does not run when a `before_action` renders early (for example, returning a `401`). With `around_action :validate_by_openapi_schema!`, that response **is** validated as long as the `around_action` is declared before the `before_action`.
 
 #### Undeclared statuses
 
-A response whose status isn't among the schema's `responses` raises `ResponseValidationError`, so declare every status the action returns, by number (`"404"`), by class (`"4XX"`) or as `"default"`. These pass undeclared:
+If a response status is not listed in the schema's `responses`, validation raises `ResponseValidationError`. Declare every status an action can return—by exact code (`"404"`), status class (`"4XX"`), or `"default"`.
 
-- 304, which answers a conditional GET (`stale?`) in place of a 200
-- a response in a non-JSON type that the client requested, such as the redirect after an HTML form post (the [test helper](#testing) doesn't allow this)
-- any response, if the schema has no `responses` at all
+These exceptions pass without being declared:
 
-#### Actions that also serve HTML
+- `304`, which responds to a conditional GET (`stale?`) in place of `200`
+- A response in a non-JSON media type that the client explicitly requested, or a bodyless response (such as `redirect_to` or `head`) to a non-JSON page request (the [test helper](#testing) only exempts `304`)
+- Any response when the schema omits `responses` altogether
 
-Only JSON is validated against an `application/json` schema. What happens to other media types depends on whether the schema's `content` declares them:
+#### Actions that also serve HTML (and other media types)
 
-| | Declared | Not declared |
+How a request or response body is validated depends on whether its media type is declared in the schema's `content` object:
+
+| | Declared in `content` | Not declared in `content` |
 | --- | --- | --- |
-| Response | JSON (also `+json`) is validated against its own schema, others are not validated | Raises, unless the client requested that type |
-| Request body | JSON (also `+json`), `multipart/form-data` and `application/x-www-form-urlencoded` are validated against their own schema if they have one, others are not validated | Validated as the declared JSON type, or else as the declared form, so a form sent for JSON raises |
+| **Response** | JSON (including `+json`) is validated against its own schema; other types are skipped | Raises `ResponseValidationError`, unless the client explicitly requested that media type |
+| **Request body** | JSON (including `+json`), `multipart/form-data`, and `application/x-www-form-urlencoded` are validated against their own schema if one is defined; other types are skipped | Validated as the declared JSON schema (or else as the declared form schema), so sending a form to a JSON endpoint raises |
 
-So the HTML page of a `respond_to` action needs nothing in the schema when a browser opens it. A client that sends `Accept: application/json` or `*/*` (the default of `fetch`) and gets HTML does raise, because the action may be returning HTML by mistake. The [test helper](#testing) doesn't look at what was requested: it fails on every undeclared media type.
+In practice:
 
-If an action also accepts HTML form posts, declare them. Forms are not skipped automatically, since any client could then avoid validation by changing its `Content-Type`:
+- A browser opening the HTML page of a `respond_to` action needs nothing extra in the schema because the browser explicitly asks for `text/html`.
+- A client that sends `Accept: application/json` or `*/*` (the default of `fetch`) and receives HTML **does** raise, because the action may be returning an HTML error page by mistake.
+- The [test helper](#testing) does not inspect the request's `Accept` header: it fails on every undeclared media type.
+- HTML form posts are never skipped automatically, because any client could otherwise bypass validation by changing its `Content-Type` header. If an action accepts form submissions, declare the media type in `requestBody.content`:
 
 ```json
 "requestBody": {
@@ -186,40 +211,45 @@ If an action also accepts HTML form posts, declare them. Forms are not skipped a
 }
 ```
 
-#### Bodies and types
+#### Bodies and type coercion
 
-- A request without a body passes unless `requestBody` has `"required": true`, as in OpenAPI. Add that wherever the action needs the body.
-- URLs, headers and forms carry only strings, so a value is converted to the `integer`, `number` or `boolean` its schema asks for, also inside arrays and objects. A boolean is `true` or `false`: the `1` and `0` of Rails' `check_box` are refused, so give it `"true", "false"` as its values or declare a string.
+- **Missing request bodies:** A request without a body passes unless `requestBody` sets `"required": true`, matching the OpenAPI specification. Add `"required": true` wherever an action requires a body.
+- **String coercion:** URL parameters, headers, and form fields arrive as strings, so the gem converts them to the `integer`, `number`, or `boolean` type declared by the schema (including inside arrays, objects, nullable types, `$ref`, `allOf`, `anyOf`, and `oneOf`). Booleans accept only `"true"` and `"false"`—Rails' `check_box` defaults (`"1"` / `"0"`) are rejected, so configure the checkbox to submit `"true"`/`"false"` or declare the field as a string. Numbers must be plain decimal (values like `0x1A` or `1_000` are rejected).
 
 ### 3. Use `openapi_params` for strong parameters
 
-`openapi_params` is available in every controller action. It derives a `params.permit(...)` call directly from the schema's `requestBody` properties and `query` parameters — no manual permit list needed:
+`openapi_params` is available in every controller action. It builds a `params.permit(...)` call directly from the action's `requestBody` properties and `query` parameters:
 
 ```ruby
 class ItemsController < ApplicationController
   around_action :validate_by_openapi_schema!
 
   def create
-    # equivalent to params.permit(:name)
-    # derived from the requestBody properties in create.schema.json
+    # Equivalent to params.permit(:name), derived from create.schema.json
     item = Item.create!(openapi_params)
     render json: item, status: :created
   end
 end
 ```
 
-It follows `$ref`, `allOf`, `anyOf` and `oneOf`, and handles nested objects, arrays and free-form objects (`"type": "object"` without `properties`, or with `additionalProperties`, where every key is permitted). If the body has several media types, the request's decides. Two things it can't express, because `permit` can't: the items of an array of arrays, and of an array of free-form objects, are dropped. Read those from `params`. A schema that refers to itself, such as a comment with replies, raises `RecursiveSchemaError`, because `permit` needs a fixed depth: call `params.permit` yourself there. Validation has no such limit.
-
-Query parameters are also included. Path parameters are excluded, so that `item.update!(openapi_params)` doesn't assign `id`: read them from `params`, as in `Item.new(user_id: params[:user_id], **openapi_params)`. Header and cookie parameters are excluded too (they are not part of the Rails params hash).
+- Follows local `$ref` (`#/$defs/...`), `allOf`, `anyOf`, and `oneOf`.
+- Handles nested objects, arrays, and free-form objects (`"type": "object"` without `properties`, or with `additionalProperties`, where any key is permitted).
+- When `requestBody.content` declares multiple media types, it uses the schema matching the current request's media type (falling back to JSON, then form).
+- **Path parameters are excluded** so that `item.update!(openapi_params)` does not accidentally assign `id`. Read path parameters from `params` (for example, `Item.new(user_id: params[:user_id], **openapi_params)`).
+- **Header and cookie parameters are excluded** because they are not part of Rails' `params` hash.
+- **Limitations:** Because Rails' `permit` cannot express them, items inside an array of arrays or an array of free-form objects are dropped—read those from `params`. Recursive schemas (such as a comment with nested replies) raise `RecursiveSchemaError`; call `params.permit` directly for those actions. Validation itself has no recursion limit.
 
 ### 4. Handle validation errors
 
-When validation fails:
+All exceptions raised by the gem inherit from `ActionController::OpenApi::Error` (a subclass of `StandardError`):
 
-- **Invalid request** (bad parameters or request body) — raises `ActionController::OpenApi::RequestValidationError`
-- **Invalid response** (response body doesn't match schema, or its status isn't declared) — raises `ActionController::OpenApi::ResponseValidationError`
+- `ActionController::OpenApi::RequestValidationError` — invalid parameters or request body (exposes `#validation_errors`)
+- `ActionController::OpenApi::ResponseValidationError` — response body does not match the schema, or its status/media type is undeclared (exposes `#validation_errors`)
+- `ActionController::OpenApi::MissingSchemaError` — `openapi_params` was called for an action without a schema file
+- `ActionController::OpenApi::RecursiveSchemaError` — `openapi_params` was called for a schema that references itself
+- `ActionController::OpenApi::InvalidSchemaFileError` — a schema file could not be parsed (the message names the file)
 
-Both inherit from `ActionController::OpenApi::Error` (which inherits from `StandardError`). Unless you rescue them, Rails answers both with a 500, so rescue at least the first:
+Unless you rescue `RequestValidationError` and `ResponseValidationError`, Rails responds to both with a `500`. Rescue at least `RequestValidationError`:
 
 ```ruby
 class ApplicationController < ActionController::Base
@@ -234,54 +264,50 @@ class ApplicationController < ActionController::Base
 end
 ```
 
-**Don't render `validation_errors` whole.** Beside the message in `"error"`, `"details"` can hold the value that was refused, such as a password or a record's private field, and the entire schema. For a response, even the messages tell a client only about a bug of yours, so log them instead.
+> **Security note:** Do **not** render `e.validation_errors` directly. Alongside the `"error"` message, each entry contains a `"details"` hash that may include rejected input values (such as passwords or private fields) and the entire schema. For response validation errors, log the details on the server and return a generic error message to clients.
 
-When response validation fails, the response that the action rendered is discarded before the error is raised: its body, `Content-Type` and `Location` are cleared and the status is set to 500. That is what lets the handler above call `render`. A handler that renders nothing (e.g. one that only logs) therefore sends an empty 500 response, not the original one. A response that is already being streamed (`ActionController::Live`) is left as it is.
+Two more behaviors to keep in mind:
+
+- **Discarded responses:** When response validation fails, the gem clears the response the action already rendered (body, `Content-Type`, and `Location`) and sets the status to `500` before raising `ResponseValidationError`. This lets a `rescue_from` handler call `render` without hitting a double-render error. However, a handler that only logs and renders nothing will send an **empty 500 response** rather than the original body. Already-committed/streaming responses (`ActionController::Live`) are left untouched. In development and test, leaving `ResponseValidationError` unrescued usually gives the clearest feedback.
+- **Exceptions in actions:** Responses rendered inside a controller's own `rescue_from` handler (such as a `404` for `ActiveRecord::RecordNotFound`) bypass the response validator. Cover those responses with request tests.
 
 ### 5. Configure
 
-Set the parts of the OpenAPI document that belong to no single action in an initializer:
+Configure document-level settings that do not belong to a single action in an initializer:
 
 ```ruby
 # config/initializers/openapi.rb
 ActionController::OpenApi.configure do |config|
+  # Default: { "title" => "API Documentation", "version" => "1.0.0" }
   config.info = {
     "title" => "My API",
     "version" => "1.0.0",
     "description" => "My application API"
   }
 
-  # components/securitySchemes
+  # Optional: components/securitySchemes (documentation only; does not enforce auth)
   config.security_schemes = {
     "bearer" => { "type" => "http", "scheme" => "bearer" }
   }
 end
 ```
 
-A schema file then names the scheme that its action needs, with `"security": [{ "bearer": [] }]`. This is for the document only: the gem doesn't check credentials.
+An action's schema file can then reference the scheme with `"security": [{ "bearer": [] }]`. `config.security_schemes` is for documentation only—the gem does not check credentials at runtime.
 
-## TypeScript
-
-[`packages/content-mapper`](packages/content-mapper) lets TypeScript 7.1 import `.schema.yaml` and `.schema.jsonc` files as typed modules, and call them with a typed `fetch` client.
-
-`bin/rails action_controller_openapi:routes` writes the path and method of each schema file to `config/openapi_routes.json`, from which the client can [take them](packages/content-mapper/README.md#paths-and-methods-from-the-routes).
-
-## Agent skill
-
-[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) tells a coding agent (or you) how to add all of this to a Rails project: a frontend in the same repository or a separate one, VS Code, and the pitfalls of each. Copy the directory into your project's `.claude/skills/`.
+See [Redoc's JavaScript](#redocs-javascript) below if you want to customize how Redoc is loaded.
 
 ## Document Generation
 
-All schema files are collected and combined with route information to produce a complete OpenAPI 3.1 document. Every field of an operation is kept, and `operationId` is `items#show` unless you write one.
+All schema files (`.schema.json`, `.schema.jsonc`, `.schema.yaml`, and `.schema.yml`) matching a Rails route are combined into a single **OpenAPI 3.1** document. Every field in an operation is preserved, and `operationId` defaults to `<controller_path>#<action_name>` unless you specify one.
 
-- `$defs` become `components/schemas`. Files that define the same schema under one name share it. Where the schemas differ, the later one is named after its action, such as `items.show.User`.
-- An optional route segment is left out, so `(/:locale)/items` is `/items`, unless the schema declares its path parameter.
-- An action with several routes has the first one. A route with several methods has an operation for each.
-- An array in the query is written `ids[]`, since Rails reads one from `ids[]=1&ids[]=2`. Write `ids` in the schema file, as in `params[:ids]`. An object gets `"style": "deepObject"`, which is `filter[name]=a`. A parameter with another `style`, or `"explode": false`, is left as it is.
+- Local `$defs` are moved to `components/schemas`. Files that define identical schemas under the same name share one component. When definitions differ, the later one is qualified with the action name (for example, `items.show.User`).
+- Optional route segments are omitted unless the schema declares their path parameter, so `(/:locale)/items` becomes `/items`.
+- Actions with multiple routes use the first matching route. Routes with multiple HTTP methods generate an operation for each method.
+- Query array parameters are documented as `ids[]` (matching Rails' `ids[]=1&ids[]=2` convention), while you write `ids` in the schema file to match `params[:ids]`. Query object parameters receive `"style": "deepObject"` and `"explode": true` (`filter[name]=a`). Parameters that already specify another `style` or `"explode": false` are left unchanged.
 
-### Mountable Engine (development)
+### Mountable engine (development)
 
-Mount the built-in engine to serve interactive API documentation via [Redoc](https://github.com/Redocly/redoc):
+Mount the built-in Rails engine to browse interactive API documentation rendered with [Redoc](https://github.com/Redocly/redoc):
 
 ```ruby
 # config/routes.rb
@@ -290,17 +316,17 @@ Rails.application.routes.draw do
 end
 ```
 
-This provides:
+This exposes:
 
 - `GET /openapi` — Redoc UI
-- `GET /openapi/openapi.json` — OpenAPI JSON document
+- `GET /openapi/openapi.json` — OpenAPI 3.1 JSON document
 
 ### Redoc's JavaScript
 
-The page loads Redoc's JavaScript in the browser; nothing is needed of your application, API-only or not. In order of preference:
+The documentation page loads Redoc's JavaScript in the browser, so it works for both standard and API-only Rails apps. In order of preference:
 
-1. **Keep the default**: Redoc 2.5.4 from the jsDelivr CDN, with a hash. If the CDN ever serves another file, the browser refuses to run it.
-2. **For another version from a CDN, set its hash too.** Without `redoc_js_integrity`, the browser runs whatever the CDN serves.
+1. **Keep the default:** Loads Redoc `2.5.4` from the jsDelivr CDN with a pinned Subresource Integrity (SRI) hash. If the CDN ever serves a modified file, the browser refuses to run it.
+2. **Use a different CDN version (with its hash):** Without `config.redoc_js_integrity`, the browser executes whatever the CDN returns.
 
    ```ruby
    ActionController::OpenApi.configure do |config|
@@ -309,14 +335,14 @@ The page loads Redoc's JavaScript in the browser; nothing is needed of your appl
    end
    ```
 
-   Take the hash from the npm package rather than from the CDN:
+   Compute the hash from the npm package rather than from the CDN:
 
    ```bash
    npm pack redoc@2.5.2
    echo "sha384-$(tar -xzOf redoc-2.5.2.tgz package/bundles/redoc.standalone.js | openssl dgst -sha384 -binary | openssl base64 -A)"
    ```
 
-3. **To not depend on a CDN**, because there is no network, a Content Security Policy forbids it, or visitors shouldn't contact a third party, put the file in `public/`:
+3. **Host the file yourself (no CDN dependency):** Useful in offline environments, behind strict Content Security Policies, or when you do not want visitors contacting a third party. Save the bundle to `public/`:
 
    ```bash
    npm pack redoc@2.5.4
@@ -327,50 +353,51 @@ The page loads Redoc's JavaScript in the browser; nothing is needed of your appl
    config.redoc_js_source = "/redoc.standalone.js"
    ```
 
-A hash or a copy protects against a file that is replaced later, not against a Redoc release that is itself malicious.
+An SRI hash or local copy protects against a file being replaced later, not against a compromised Redoc release. Only **Redoc 2** is supported (not Redoc 3), so avoid `latest` URLs. The page also contains an inline `<script>`, which any Content Security Policy must allow.
 
-Only Redoc 2 works, not 3, so don't use a `latest` URL. The page also has an inline script, which a Content Security Policy must allow.
+### Static precompilation (production)
 
-### Rake Task (static generation)
-
-Generate static files for production hosting:
+Generate static files for hosting anywhere:
 
 ```bash
 bin/rails action_controller_openapi:precompile
 ```
 
-This outputs:
+This writes:
 
-- `public/openapi/openapi.json` — The OpenAPI document
-- `public/openapi/index.html` — Redoc HTML page with the spec embedded. It loads [Redoc's JavaScript](#redocs-javascript) as the engine's page does
+- `public/openapi/openapi.json` — The OpenAPI 3.1 document
+- `public/openapi/index.html` — Redoc HTML page with the spec embedded (loading [Redoc's JavaScript](#redocs-javascript) the same way as the engine)
 
-Rails serves files in `public/` before it looks at routes. **If the engine is mounted at `/openapi` too, these files hide it and don't follow later edits.** Generate them only where you deploy, keep `public/openapi` out of Git, and delete it to see the engine again. The task warns about this.
+> **Warning:** Rails serves static files in `public/` before matching routes. If you also mount `DocumentPage::Engine` at `/openapi`, the files in `public/openapi/` will shadow the engine and will not reflect later schema edits. Generate them only during deployment, keep `public/openapi` out of Git, and delete the directory to view the live engine again. The rake task prints a warning when it detects this.
 
-### Extracting JSON Schema (for client type generation)
+### Inspecting operations and extracting JSON Schema
 
-Extract the response or request body JSON Schema from a schema file, along with the `$defs` it needs, and pipe it to tools like [quicktype](https://quicktype.io/):
+Inspect the full OpenAPI Operation object (with inferred path and HTTP method) for a single action:
 
 ```bash
-# Extract the response schema (defaults to first status code)
-bin/rails 'action_controller_openapi:schema:response[items/show]'
-
-# Specify a status code
-bin/rails 'action_controller_openapi:schema:response[items/show,200]'
-
-# Extract the requestBody schema
-bin/rails 'action_controller_openapi:schema:request_body[items/create]'
+bin/rails 'action_controller_openapi:operation[items/show]'
 ```
 
-Pipe to `quicktype` to generate TypeScript types:
+Extract the JSON response or request body schema—along with any `$defs` it references—to pipe into tools like [quicktype](https://quicktype.io/):
 
 ```bash
+# Response schema (defaults to the first declared status code)
+bin/rails 'action_controller_openapi:schema:response[items/show]'
+
+# Specific status code
+bin/rails 'action_controller_openapi:schema:response[items/show,200]'
+
+# Request body schema
+bin/rails 'action_controller_openapi:schema:request_body[items/create]'
+
+# Pipe to quicktype to generate TypeScript types
 bin/rails 'action_controller_openapi:schema:response[items/show]' | quicktype -l typescript -o item.ts --src-lang schema
 bin/rails 'action_controller_openapi:schema:request_body[items/create]' | quicktype -l typescript -o create_item_params.ts --src-lang schema
 ```
 
 ## Testing
 
-Use `assert_response_conforms_to_openapi_schema` to verify API responses match your OpenAPI schemas in tests. It works with both Minitest and RSpec.
+Verify that API responses conform to your OpenAPI schemas in Minitest or RSpec. Unlike `validate_by_openapi_schema!`, the test helper does not inspect the request's `Accept` header—it fails on every undeclared status (except `304`) and every undeclared media type.
 
 ### Minitest
 
@@ -389,15 +416,17 @@ end
 
 ### RSpec
 
+Using the assertion helper:
+
 ```ruby
-# in rails_helper.rb
+# spec/rails_helper.rb
 require "action_controller/open_api/test_helper"
 
 RSpec.configure do |config|
   config.include ActionController::OpenApi::TestHelper, type: :request
 end
 
-# in spec
+# spec/requests/items_spec.rb
 RSpec.describe "Items API", type: :request do
   it "conforms to the OpenAPI schema" do
     get "/items/1"
@@ -406,13 +435,13 @@ RSpec.describe "Items API", type: :request do
 end
 ```
 
-For an RSpec-idiomatic matcher, require `action_controller/open_api/rspec` instead:
+Or use the RSpec matcher (which also includes `TestHelper` automatically for `type: :request` specs):
 
 ```ruby
-# in rails_helper.rb
+# spec/rails_helper.rb
 require "action_controller/open_api/rspec"
 
-# in spec — auto-included for type: :request
+# spec/requests/items_spec.rb
 RSpec.describe "Items API", type: :request do
   it "conforms to the OpenAPI schema" do
     get "/items/1"
@@ -421,16 +450,46 @@ RSpec.describe "Items API", type: :request do
 end
 ```
 
-## Development
+## TypeScript Integration
 
-After checking out the repo, run `bundle install` to install dependencies. Then, run `bundle exec rspec` to run the tests.
+This repository includes an optional npm package, [`packages/content-mapper`](packages/content-mapper) (not published to npm yet). It uses TypeScript 7.1's content mapper feature so your frontend can import `.schema.yaml`, `.schema.yml`, and `.schema.jsonc` files directly as typed modules—with no code generation step—and call endpoints through a lightweight typed `fetch` client.
 
-A dummy Rails app is available at `test/dummy/` for manual testing:
+As a prototype feature, you can also export the path and HTTP method of each schema file to `config/openapi_routes.json`:
 
 ```bash
-cd test/dummy
-bundle exec rails server
+bin/rails action_controller_openapi:routes
 ```
+
+The TypeScript client can then [infer each endpoint's route](packages/content-mapper/README.md#paths-and-methods-from-the-routes) from that file instead of requiring you to repeat the path and method. See [`packages/content-mapper/README.md`](packages/content-mapper/README.md) for setup details and limitations.
+
+## Agent Skill
+
+[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
+
+## Development
+
+After checking out the repository:
+
+```bash
+bundle install
+bundle exec rspec
+```
+
+A minimal dummy Rails app lives at `test/dummy/` for manual testing:
+
+```bash
+bundle exec rake dummy:server
+```
+
+To run tests for the TypeScript package:
+
+```bash
+cd packages/content-mapper
+npm ci && npm ci --prefix example
+npm test
+```
+
+For an overview of how the gem is structured and how data flows through it, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Contributing
 
@@ -438,4 +497,4 @@ Bug reports and pull requests are welcome on GitHub at https://github.com/fsubal
 
 ## License
 
-The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
+This gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
