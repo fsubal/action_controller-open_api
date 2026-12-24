@@ -20,6 +20,11 @@ jobs:
       contents: read
       id-token: write # RubyGems trusts this workflow by it, so there is no API key.
 
+    # Keeps this bundle's gems from the tool that signs the gem, which runs outside of it and takes
+    # the newest json it sees: json 3 breaks it.
+    env:
+      BUNDLE_PATH: vendor/bundle
+
     # Pinned, and without a cache, since what runs here can publish.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
