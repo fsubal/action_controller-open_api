@@ -2,7 +2,7 @@ module ActionController
   module OpenApi
     # Finds what a schema refers to in `$defs`, the only place a `$ref` may lead.
     module Definitions
-      REF = %r{\A#/\$defs/([^/]+)}
+      REF = %r{\A#/(?:\$|%24)defs/([^/]+)}
 
       # What these hold is data, even where it looks like a reference.
       LITERALS = %w[const enum default example examples].freeze
@@ -12,11 +12,19 @@ module ActionController
 
       module_function
 
-      # "#/$defs/User" => "User", nil for any other
+      # "#/$defs/User" => "User", nil for any other. A reference is a URI, so
+      # "#/$defs/My%20User" => "My User".
       def name_in(ref)
-        return unless ref.is_a?(String)
+        name = ref.is_a?(String) && ref[REF, 1]
+        return unless name
 
-        ref[REF, 1]&.gsub("~1", "/")&.gsub("~0", "~")
+        decoded = name.gsub(/(?:%\h\h)+/) { |bytes| [bytes.delete("%")].pack("H*").force_encoding(Encoding::UTF_8) }
+        decoded.scrub.gsub("~1", "/").gsub("~0", "~")
+      end
+
+      # The definition that `ref` leads to, nil if it leads into one or elsewhere.
+      def referred_by(ref, defs)
+        defs[name_in(ref)] if ref.is_a?(String) && ref[REF] == ref
       end
 
       # The definitions that `schema` needs, also through each other, by name.

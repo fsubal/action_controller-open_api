@@ -325,6 +325,12 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         expect(response_ref(doc, "a")).to eq "#/components/schemas/My_Item_v1"
         expect(doc["components"]["schemas"].keys).to eq ["My_Item_v1"]
       end
+
+      it "finds a definition by its percent-encoded name" do
+        doc = build("a" => { "$defs" => { "My Item" => item_def }, "responses" => { "200" => content(ref("My%20Item")) } })
+
+        expect(response_ref(doc, "a")).to eq "#/components/schemas/My_Item"
+      end
     end
 
     it "keeps every field of the operation" do

@@ -17,8 +17,7 @@ module ActionController
 
       # What the schema's `$ref` leads to, if anything.
       def referenced(schema)
-        ref = schema["$ref"]
-        @defs[ref.delete_prefix("#/$defs/")] if ref&.start_with?("#/$defs/")
+        Definitions.referred_by(schema["$ref"], @defs)
       end
     end
   end
