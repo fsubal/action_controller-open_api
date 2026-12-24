@@ -28,7 +28,7 @@ jobs:
       RAILS_VERSION: ${{ matrix.rails-version }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Ruby ${{ matrix.ruby-version }}
         uses: ruby/setup-ruby@v1
@@ -54,7 +54,7 @@ jobs:
         working-directory: packages/content-mapper
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The client is tested against the gem's dummy app.
       - name: Set up Ruby
@@ -63,7 +63,7 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
