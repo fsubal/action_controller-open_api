@@ -1,5 +1,5 @@
 {
-  "app/views/users/_show.schema.yaml": {
+  "app/views/users/show.schema.yaml": {
     "path": "/users/{id}",
     "method": "GET"
   }

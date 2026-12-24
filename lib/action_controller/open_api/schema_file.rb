@@ -5,7 +5,7 @@ module ActionController
     # and YAML. Earlier extensions win when several exist for one action.
     module SchemaFile
       EXTENSIONS = %w[.schema.json .schema.jsonc .schema.yaml .schema.yml].freeze
-      GLOB = "_*.schema.{json,jsonc,yaml,yml}".freeze
+      GLOB = "*.schema.{json,jsonc,yaml,yml}".freeze
       EXTENSION_PATTERN = /\.schema\.(?:jsonc?|ya?ml)\z/
 
       module_function
@@ -36,15 +36,15 @@ module ActionController
       end
       private_class_method :stringify_integer_keys
 
-      # ("items", "show") => "app/views/items/_show.schema.{json,jsonc,yaml,yml}"
+      # ("items", "show") => "app/views/items/show.schema.{json,jsonc,yaml,yml}"
       def expected_path(controller_path, action_name)
         extensions = EXTENSIONS.map { |ext| ext.delete_prefix(".schema.") }.join(",")
-        "app/views/#{controller_path}/_#{action_name}.schema.{#{extensions}}"
+        "app/views/#{controller_path}/#{action_name}.schema.{#{extensions}}"
       end
 
-      # "_show.schema.jsonc" => "show"
+      # "show.schema.jsonc" => "show"
       def action_name(filename)
-        filename.sub(/\A_/, "").sub(EXTENSION_PATTERN, "")
+        filename.sub(EXTENSION_PATTERN, "")
       end
     end
   end

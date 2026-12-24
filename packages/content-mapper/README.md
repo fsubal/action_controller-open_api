@@ -15,7 +15,7 @@ export const { fromOperation } = createClient({
 ```
 
 ```ts
-import usersShow, { type Responses } from "../views/users/_show.schema.yaml";
+import usersShow, { type Responses } from "../views/users/show.schema.yaml";
 import { fromOperation } from "./api";
 
 export const getUserById = fromOperation("/users/{id}", "GET", usersShow);

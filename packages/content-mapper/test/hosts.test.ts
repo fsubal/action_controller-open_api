@@ -39,7 +39,7 @@ test("tsc types the import", () => {
 test("tsc reports a broken file's problem at its place", () => {
   const result = run("node", [tsc, "-p", "broken/tsconfig.json", "--runExternalCode"]);
   assert.notEqual(result.status, 0);
-  assert.match(result.output, /broken\/_show\.schema\.yaml\(\d+,\d+\): error /);
+  assert.match(result.output, /broken\/show\.schema\.yaml\(\d+,\d+\): error /);
 });
 
 test("node --import", () => {
@@ -50,7 +50,7 @@ test("node --import", () => {
 test("node --import fails on a broken file, at its place", () => {
   const result = run("node", ["--import", "action-controller-open-api/register", "broken/main.ts"]);
   assert.notEqual(result.status, 0);
-  assert.match(result.output, /broken\/_show\.schema\.yaml:\d+:\d+: /);
+  assert.match(result.output, /broken\/show\.schema\.yaml:\d+:\d+: /);
 });
 
 test("nub --import", { skip: missing("nub") }, () => {

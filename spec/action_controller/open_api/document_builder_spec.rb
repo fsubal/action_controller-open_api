@@ -69,7 +69,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
           }
         }
       }
-      create_schema("items/_index.schema.json", JSON.generate(schema))
+      create_schema("items/index.schema.json", JSON.generate(schema))
 
       with_rails_routes do
         get "/items", to: "items#index"
@@ -85,7 +85,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
     end
 
     it "reads .schema.jsonc files" do
-      create_schema("items/_show.schema.jsonc", <<~JSONC)
+      create_schema("items/show.schema.jsonc", <<~JSONC)
         {
           // JSONC, as TypeScript content mappers can read it
           "summary": "Show item",
@@ -102,7 +102,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
     end
 
     it "generates operationId from controller_path and action_name" do
-      create_schema("items/_show.schema.json", '{"summary": "Show item"}')
+      create_schema("items/show.schema.json", '{"summary": "Show item"}')
       with_rails_routes do
         get "/items/:id", to: "items#show"
       end
@@ -114,8 +114,8 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
     end
 
     it "includes multiple operations on the same path" do
-      create_schema("items/_show.schema.json", '{"summary": "Show item"}')
-      create_schema("items/_update.schema.json", '{"summary": "Update item"}')
+      create_schema("items/show.schema.json", '{"summary": "Show item"}')
+      create_schema("items/update.schema.json", '{"summary": "Update item"}')
       with_rails_routes do
         get "/items/:id", to: "items#show"
         patch "/items/:id", to: "items#update"
@@ -130,7 +130,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
     end
 
     it "skips schemas without matching routes" do
-      create_schema("items/_show.schema.json", '{"summary": "Show item"}')
+      create_schema("items/show.schema.json", '{"summary": "Show item"}')
       with_rails_routes { }
 
       builder = described_class.new(view_paths: [@tmpdir])
@@ -148,7 +148,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         "requestBody" => { "content" => {} },
         "responses" => {}
       }
-      create_schema("items/_create.schema.json", JSON.generate(schema))
+      create_schema("items/create.schema.json", JSON.generate(schema))
       with_rails_routes do
         post "/items", to: "items#create"
       end
@@ -186,7 +186,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
             }
           }
         }
-        create_schema("items/_index.schema.json", JSON.generate(schema))
+        create_schema("items/index.schema.json", JSON.generate(schema))
         with_rails_routes { get "/items", to: "items#index" }
 
         doc = described_class.new(view_paths: [@tmpdir]).as_json
@@ -205,7 +205,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
             }
           }
         }
-        create_schema("items/_index.schema.json", JSON.generate(schema))
+        create_schema("items/index.schema.json", JSON.generate(schema))
         with_rails_routes { get "/items", to: "items#index" }
 
         doc = described_class.new(view_paths: [@tmpdir]).as_json
@@ -216,7 +216,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
 
       it "omits components key when no schema has $defs" do
         schema = { "responses" => { "200" => { "content" => { "application/json" => { "schema" => { "type" => "object" } } } } } }
-        create_schema("items/_index.schema.json", JSON.generate(schema))
+        create_schema("items/index.schema.json", JSON.generate(schema))
         with_rails_routes { get "/items", to: "items#index" }
 
         doc = described_class.new(view_paths: [@tmpdir]).as_json
@@ -229,7 +229,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
           "$defs" => { "Item" => item_def },
           "responses" => { "200" => {} }
         }
-        create_schema("items/_index.schema.json", JSON.generate(schema))
+        create_schema("items/index.schema.json", JSON.generate(schema))
         with_rails_routes { get "/items", to: "items#index" }
 
         doc = described_class.new(view_paths: [@tmpdir]).as_json
@@ -247,8 +247,8 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
           "$defs" => { "Item" => { "type" => "string" } },
           "responses" => { "201" => {} }
         }
-        create_schema("items/_index.schema.json", JSON.generate(schema_a))
-        create_schema("items/_create.schema.json", JSON.generate(schema_b))
+        create_schema("items/index.schema.json", JSON.generate(schema_a))
+        create_schema("items/create.schema.json", JSON.generate(schema_b))
         with_rails_routes do
           get "/items", to: "items#index"
           post "/items", to: "items#create"

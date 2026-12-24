@@ -1,13 +1,13 @@
 {
-  "app/views/items/_create.schema.jsonc": {
+  "app/views/items/create.schema.jsonc": {
     "path": "/items",
     "method": "POST"
   },
-  "app/views/items/_index.schema.json": {
+  "app/views/items/index.schema.json": {
     "path": "/items",
     "method": "GET"
   },
-  "app/views/items/_show.schema.yaml": {
+  "app/views/items/show.schema.yaml": {
     "path": "/items/{id}",
     "method": "GET"
   }

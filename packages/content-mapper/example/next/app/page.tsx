@@ -1,4 +1,4 @@
-import operation from "../../app/views/users/_show.schema.yaml";
+import operation from "../../app/views/users/show.schema.yaml";
 import { Client } from "./client";
 
 export default function Page() {

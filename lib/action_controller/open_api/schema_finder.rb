@@ -1,6 +1,20 @@
 module ActionController
   module OpenApi
     class SchemaFinder
+      @warned = {}
+
+      class << self
+        # `_show.schema.yaml` was once the name for `show.schema.yaml`. Each file is
+        # reported once per process, since development looks files up on every request.
+        def warn_underscored(path)
+          return if @warned[path.to_s]
+
+          @warned[path.to_s] = true
+          warn "[action_controller-open_api] Ignored #{path}: schema files have no leading underscore. " \
+               "Rename it to #{path.basename.to_s.delete_prefix("_")}"
+        end
+      end
+
       def initialize(view_paths)
         @view_paths = Array(view_paths).map { |p| Pathname(p.to_s) }
       end
@@ -8,9 +22,10 @@ module ActionController
       def find(controller_path, action_name)
         @view_paths.each do |view_path|
           SchemaFile::EXTENSIONS.each do |ext|
-            path = view_path.join(controller_path, "_#{action_name}#{ext}")
+            path = view_path.join(controller_path, "#{action_name}#{ext}")
             return path if path.exist?
           end
+          warn_underscored(view_path, controller_path, action_name)
         end
         nil
       end
@@ -25,6 +40,11 @@ module ActionController
             relative = path.relative_path_from(view_path)
             controller_path = relative.dirname.to_s
             filename = relative.basename.to_s
+            if filename.start_with?("_")
+              self.class.warn_underscored(path)
+              next
+            end
+
             action_name = SchemaFile.action_name(filename)
 
             results << {
@@ -35,6 +55,15 @@ module ActionController
           end
         end
         results.uniq { |r| "#{r[:controller_path]}##{r[:action_name]}" }
+      end
+
+      private
+
+      def warn_underscored(view_path, controller_path, action_name)
+        SchemaFile::EXTENSIONS.each do |ext|
+          path = view_path.join(controller_path, "_#{action_name}#{ext}")
+          self.class.warn_underscored(path) if path.exist?
+        end
       end
     end
   end

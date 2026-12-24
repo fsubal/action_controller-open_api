@@ -10,13 +10,13 @@ jqまたはjbuilderのビューがあると仮定します。
 /app
     /views
         /items
-            _show.json.jbuilder <--- ふだんどおり
-            _show.schema.json <--- 新要素！
+            show.json.jbuilder <--- ふだんどおり
+            show.schema.json <--- 新要素！
 ```
 
 隣に JSON または YAML でスキーマを書けます。paths（/items/{id}） や リクエストメソッド（get）はRailsのルーティングから推論可能なのでユーザーは書く必要はありません。
 
-```json:_show.schema.json
+```json:show.schema.json
 {
     "summary": "Represents an item",
     "description": "This resource represents an individual item in the system. Each item is identified by a numeric `id`.",

@@ -262,7 +262,7 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
 
     it "validates against a YAML schema whose status is unquoted" do
       schema = Dir.mktmpdir do |dir|
-        path = Pathname(dir).join("_show.schema.yaml")
+        path = Pathname(dir).join("show.schema.yaml")
         path.write(<<~YAML)
           responses:
             200:

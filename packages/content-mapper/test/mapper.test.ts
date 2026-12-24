@@ -6,7 +6,7 @@ import mapper from "../src/mapper.ts";
 import { parse } from "../src/parse.ts";
 import type { Result } from "../src/kit/define.ts";
 
-const yaml = (source: string) => mapper.transform(source, "/app/_show.schema.yaml") as Result;
+const yaml = (source: string) => mapper.transform(source, "/app/show.schema.yaml") as Result;
 
 /** The type a schema becomes, given as JSON, which is YAML too. */
 function typeOf(schema: unknown, defs: object = {}, contentType = "application/json"): string {
@@ -16,7 +16,7 @@ function typeOf(schema: unknown, defs: object = {}, contentType = "application/j
 }
 
 /** The text each diagnostic points at, and its message. */
-const problems = (source: string, path = "/app/_show.schema.yaml") =>
+const problems = (source: string, path = "/app/show.schema.yaml") =>
   (mapper.transform(source, path) as Result).diagnostics!.map((d) => [source.slice(d.start, d.start + d.length), d.message]);
 
 const fixtures = new URL("../../../spec/fixtures/schema_files/", import.meta.url);
@@ -119,6 +119,6 @@ test("problems are reported where they are", () => {
   assert.deepEqual(problems(`responses:\n  404: { $ref: "#/components/responses/NotFound" }`), [[`"#/components/responses/NotFound"`, "action_controller-open_api resolves $ref only inside a schema."]]);
   assert.deepEqual(problems("a: &x { b: 1 }\nc: *x\n"), [["*x", "YAML aliases are not supported by action_controller-open_api. Use $defs and $ref."]]);
   assert.deepEqual(problems("example: 2024-01-01\n"), [["2024-01-01", "An unquoted date is not supported by action_controller-open_api. Quote it."]]);
-  assert.match(problems(`{ "a": }`, "/app/_a.schema.jsonc")[0]![1]!, /^Invalid JSONC: ValueExpected/);
+  assert.match(problems(`{ "a": }`, "/app/a.schema.jsonc")[0]![1]!, /^Invalid JSONC: ValueExpected/);
   assert.match(problems("")[0]![1]!, /Expected an OpenAPI operation object/);
 });

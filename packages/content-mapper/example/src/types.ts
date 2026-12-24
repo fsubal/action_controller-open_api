@@ -1,8 +1,8 @@
 // The types of the client, checked by tsc alone: each `@ts-expect-error` fails if its line is valid.
 import { ApiError, createClient, unwrap } from "action-controller-open-api/client";
-import usersCreate from "../app/views/users/_create.schema.jsonc";
-import usersIndex, { type Query } from "../app/views/users/_index.schema.yml";
-import usersShow, { type Responses, type Schemas } from "../app/views/users/_show.schema.yaml";
+import usersCreate from "../app/views/users/create.schema.jsonc";
+import usersIndex, { type Query } from "../app/views/users/index.schema.yml";
+import usersShow, { type Responses, type Schemas } from "../app/views/users/show.schema.yaml";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const equal = <A, B>(_: Equal<A, B>): void => {};

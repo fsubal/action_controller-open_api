@@ -58,12 +58,12 @@ Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema vi
 
 ## Schema file convention
 
-Schema files are placed next to view templates with a leading underscore:
+Schema files are placed next to view templates, named after the action:
 
 ```
 app/views/items/
-    _show.json.jbuilder     # normal view
-    _show.schema.json       # OpenAPI operation object (without path/method)
+    show.json.jbuilder      # normal view
+    show.schema.json        # OpenAPI operation object (without path/method)
 ```
 
 The path and HTTP method are inferred from Rails routes, so schema files only contain the OpenAPI Operation Object (parameters, requestBody, responses, etc.).

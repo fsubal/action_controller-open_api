@@ -20,15 +20,15 @@ bundle install
 
 ### 1. Define schema files in `app/views`
 
-Place `.schema.json` files (or `.schema.jsonc` / `.schema.yaml` / `.schema.yml`) next to your view templates. The file name must follow the `_<action>.schema.json` convention:
+Place `.schema.json` files (or `.schema.jsonc` / `.schema.yaml` / `.schema.yml`) next to your view templates. The file name must follow the `<action>.schema.json` convention, with no leading underscore (a `_show.schema.json` is ignored with a warning):
 
 ```
 app/
   views/
     items/
-      _index.schema.json
-      _show.schema.json
-      _create.schema.json
+      index.schema.json
+      show.schema.json
+      create.schema.json
       show.json.jbuilder      # your regular view template
 ```
 
@@ -173,7 +173,7 @@ class ItemsController < ApplicationController
 
   def create
     # equivalent to params.permit(:name)
-    # derived from the requestBody properties in _create.schema.json
+    # derived from the requestBody properties in create.schema.json
     item = Item.create!(openapi_params)
     render json: item, status: :created
   end

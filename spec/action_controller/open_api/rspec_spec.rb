@@ -33,7 +33,7 @@ RSpec.describe "conform_to_openapi_schema" do
   def create_schema
     path = @tmpdir.join("items")
     path.mkpath
-    path.join("_show.schema.json").write(JSON.generate(schema))
+    path.join("show.schema.json").write(JSON.generate(schema))
   end
 
   def mock_response(body)

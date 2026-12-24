@@ -1,4 +1,4 @@
-import usersShow from "../app/views/users/_show.schema.yaml";
+import usersShow from "../app/views/users/show.schema.yaml";
 
 // The module's value, held to its type exactly. The schema itself is not in it.
 usersShow.parameters[0].name satisfies "id";

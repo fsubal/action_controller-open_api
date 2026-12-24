@@ -19,59 +19,59 @@ RSpec.describe ActionController::OpenApi::SchemaFinder do
 
   describe "#find" do
     it "finds a .schema.json file" do
-      create_file("items/_show.schema.json")
+      create_file("items/show.schema.json")
       finder = described_class.new([@tmpdir])
 
       result = finder.find("items", "show")
 
-      expect(result).to eq @tmpdir.join("items/_show.schema.json")
+      expect(result).to eq @tmpdir.join("items/show.schema.json")
     end
 
     it "finds a .schema.jsonc file" do
-      create_file("items/_show.schema.jsonc")
+      create_file("items/show.schema.jsonc")
       finder = described_class.new([@tmpdir])
 
       result = finder.find("items", "show")
 
-      expect(result).to eq @tmpdir.join("items/_show.schema.jsonc")
+      expect(result).to eq @tmpdir.join("items/show.schema.jsonc")
     end
 
     it "finds a .schema.yaml file" do
-      create_file("items/_show.schema.yaml")
+      create_file("items/show.schema.yaml")
       finder = described_class.new([@tmpdir])
 
       result = finder.find("items", "show")
 
-      expect(result).to eq @tmpdir.join("items/_show.schema.yaml")
+      expect(result).to eq @tmpdir.join("items/show.schema.yaml")
     end
 
     it "finds a .schema.yml file" do
-      create_file("items/_index.schema.yml")
+      create_file("items/index.schema.yml")
       finder = described_class.new([@tmpdir])
 
       result = finder.find("items", "index")
 
-      expect(result).to eq @tmpdir.join("items/_index.schema.yml")
+      expect(result).to eq @tmpdir.join("items/index.schema.yml")
     end
 
     it "prefers .schema.json over .schema.yaml" do
-      create_file("items/_show.schema.json")
-      create_file("items/_show.schema.yaml")
+      create_file("items/show.schema.json")
+      create_file("items/show.schema.yaml")
       finder = described_class.new([@tmpdir])
 
       result = finder.find("items", "show")
 
-      expect(result).to eq @tmpdir.join("items/_show.schema.json")
+      expect(result).to eq @tmpdir.join("items/show.schema.json")
     end
 
     it "prefers .schema.jsonc over .schema.yaml" do
-      create_file("items/_show.schema.jsonc")
-      create_file("items/_show.schema.yaml")
+      create_file("items/show.schema.jsonc")
+      create_file("items/show.schema.yaml")
       finder = described_class.new([@tmpdir])
 
       result = finder.find("items", "show")
 
-      expect(result).to eq @tmpdir.join("items/_show.schema.jsonc")
+      expect(result).to eq @tmpdir.join("items/show.schema.jsonc")
     end
 
     it "returns nil when no schema file exists" do
@@ -83,34 +83,55 @@ RSpec.describe ActionController::OpenApi::SchemaFinder do
     it "searches multiple view_paths and returns the first match" do
       Dir.mktmpdir do |dir2|
         tmpdir2 = Pathname(dir2)
-        create_file("items/_show.schema.json")
-        path2 = tmpdir2.join("items/_show.schema.json")
+        create_file("items/show.schema.json")
+        path2 = tmpdir2.join("items/show.schema.json")
         FileUtils.mkdir_p(path2.dirname)
         File.write(path2, "{}")
 
         finder = described_class.new([@tmpdir, tmpdir2])
         result = finder.find("items", "show")
 
-        expect(result).to eq @tmpdir.join("items/_show.schema.json")
+        expect(result).to eq @tmpdir.join("items/show.schema.json")
       end
     end
 
     it "handles nested controller paths" do
-      create_file("admin/items/_show.schema.json")
+      create_file("admin/items/show.schema.json")
       finder = described_class.new([@tmpdir])
 
       result = finder.find("admin/items", "show")
 
-      expect(result).to eq @tmpdir.join("admin/items/_show.schema.json")
+      expect(result).to eq @tmpdir.join("admin/items/show.schema.json")
+    end
+  end
+
+  describe "a file with a leading underscore" do
+    it "is ignored by #find, with a warning the first time" do
+      create_file("items/_show.schema.yaml")
+      finder = described_class.new([@tmpdir])
+
+      expect { expect(finder.find("items", "show")).to be_nil }
+        .to output(%r{Ignored .*/items/_show\.schema\.yaml: .* Rename it to show\.schema\.yaml}).to_stderr
+      expect { finder.find("items", "show") }.not_to output.to_stderr
+    end
+
+    it "is ignored by #find_all, with a warning" do
+      create_file("items/_show.schema.yaml")
+      create_file("items/index.schema.yaml")
+      finder = described_class.new([@tmpdir])
+
+      results = nil
+      expect { results = finder.find_all }.to output(/Rename it to show\.schema\.yaml/).to_stderr
+      expect(results.map { |r| r[:action_name] }).to eq ["index"]
     end
   end
 
   describe "#find_all" do
     it "returns all schema files across view paths" do
-      create_file("items/_show.schema.json")
-      create_file("items/_index.schema.json")
-      create_file("users/_create.schema.yaml")
-      create_file("users/_update.schema.jsonc")
+      create_file("items/show.schema.json")
+      create_file("items/index.schema.json")
+      create_file("users/create.schema.yaml")
+      create_file("users/update.schema.jsonc")
       finder = described_class.new([@tmpdir])
 
       results = finder.find_all
@@ -123,8 +144,8 @@ RSpec.describe ActionController::OpenApi::SchemaFinder do
     it "deduplicates schemas across multiple view paths" do
       Dir.mktmpdir do |dir2|
         tmpdir2 = Pathname(dir2)
-        create_file("items/_show.schema.json")
-        path2 = tmpdir2.join("items/_show.schema.json")
+        create_file("items/show.schema.json")
+        path2 = tmpdir2.join("items/show.schema.json")
         FileUtils.mkdir_p(path2.dirname)
         File.write(path2, "{}")
 
