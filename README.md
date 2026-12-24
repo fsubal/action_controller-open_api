@@ -474,7 +474,7 @@ end
 
 This repository includes an optional npm package, [`packages/content-mapper`](packages/content-mapper) (not published to npm yet). It uses TypeScript 7.1's content mapper feature so your frontend can import `.schema.yaml`, `.schema.yml`, and `.schema.jsonc` files directly as typed modules—with no code generation step—and call endpoints through a lightweight typed `fetch` client.
 
-As a prototype feature, you can also export the path and HTTP method of each schema file to `config/openapi_routes.json`:
+You can also export the path and HTTP method of each schema file to `config/openapi_routes.json`:
 
 ```bash
 bin/rails action_controller_openapi:routes
