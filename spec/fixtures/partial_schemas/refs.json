@@ -10,6 +10,8 @@
     "./user.schema.yaml",
     "./_user.schema.yaml#/$defs/Role",
     "./_user.schema.yaml#",
-    "/users/_user.schema.yaml"
+    "/users/_user.schema.yaml",
+    "../../_user.schema.yaml",
+    "../../shared/_error.schema.jsonc"
   ]
 }

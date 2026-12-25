@@ -55,7 +55,7 @@ module ActionController
           value.to_h do |key, child|
             kind = Definitions.kind_of(key, child)
             rewritten =
-              if key == "schema" || key == "$defs" then rewrite_member(key, child, source)
+              if ["schema", "$defs"].include?(key) then rewrite_member(key, child, source)
               elsif kind == :literal then child
               elsif kind == :named then child.transform_values { |member| rewrite_operation(member, source) }
               else rewrite_operation(child, source)

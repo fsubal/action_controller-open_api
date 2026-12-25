@@ -23,10 +23,13 @@ export class Converter {
   /** The partials referred to, by their path from this file, and the types taken from each. */
   readonly #partials = new Map<string, Set<string>>();
   readonly #scope: Scope;
+  readonly #viewDepth: number;
   readonly #report: (path: Path, message: string) => void;
 
-  constructor(defs: unknown, report: (path: Path, message: string) => void) {
+  /** `viewDepth` is how many directories up from the file a partial may be. */
+  constructor(defs: unknown, report: (path: Path, message: string) => void, viewDepth = Infinity) {
     this.#report = report;
+    this.#viewDepth = viewDepth;
     this.#scope = this.#define(defs, ["$defs"], new Map());
   }
 
@@ -89,7 +92,7 @@ export class Converter {
     if (!isObject(value)) return false;
     if (value.format === "binary") return true;
     // What a partial has is not known here. Its type for forms is right in either case.
-    if (typeof value.$ref === "string" && partialIn(value.$ref)?.path !== undefined) return true;
+    if (typeof value.$ref === "string" && partialIn(value.$ref, this.#viewDepth)?.path !== undefined) return true;
     const key = typeof value.$ref === "string" ? scope.get(definitionName(value.$ref) ?? "") : undefined;
     if (key !== undefined && !seen.has(key)) {
       const source = this.#sources.get(key)!;
@@ -121,7 +124,7 @@ export class Converter {
   }
 
   #reference(ref: string, path: Path, scope: Scope, form: boolean): string {
-    const partial = partialIn(ref);
+    const partial = partialIn(ref, this.#viewDepth);
     if (partial?.path !== undefined) return this.#partial(partial.path, form);
     if (partial) {
       this.#report(path, `Unsupported $ref "${ref}". ${partial.problem}`);
@@ -183,13 +186,14 @@ export class Converter {
  * the reference can't be used. Undefined for a reference to anything but a schema file. Whether the
  * partial exists is for tsc to say, which notices when that changes.
  */
-function partialIn(ref: string): { path: string; problem?: undefined } | { path?: undefined; problem: string } | undefined {
+function partialIn(ref: string, viewDepth: number): { path: string; problem?: undefined } | { path?: undefined; problem: string } | undefined {
   const [file = "", fragment] = ref.split(/#(.*)/s);
   if (/^[a-z][a-z\d+.-]*:/i.test(file) || !/\.schema\.(?:jsonc?|ya?ml)$/.test(file)) return undefined;
   if (fragment !== undefined) return { problem: "A partial can be referred to only as a whole." };
   if (file.startsWith("/")) return { problem: "A partial's path is relative to the file that refers to it." };
   const path = posix.normalize(file.replace(/(?:%[\da-f]{2})+/gi, decodeBytes));
   if (!posix.basename(path).startsWith("_")) return { problem: "A partial's name has a leading underscore." };
+  if (path.split("/").filter((part) => part === "..").length > viewDepth) return { problem: "A partial must be in the same app/views as the file that refers to it." };
   if (path.endsWith(".json")) return { problem: "TypeScript can't read a partial in .schema.json. Rename it to .schema.jsonc." };
   return { path: path.startsWith("../") ? path : `./${path}` };
 }

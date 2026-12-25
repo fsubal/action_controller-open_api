@@ -46,7 +46,7 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
   end
 
   it "leaves an operation without partials as it is" do
-    content = operation({ "$ref" => "#/$defs/User" }, "$defs": { "User" => { "type" => "object" } })
+    content = operation({ "$ref" => "#/$defs/User" }, '$defs': { "User" => { "type" => "object" } })
 
     expect(load(content)).to eq content
   end
@@ -55,7 +55,7 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
     write("users/_user.schema.json", { "properties" => { "posts" => { "items" => { "$ref" => "../admin/posts/_post.schema.json" } } } })
     write("admin/posts/_post.schema.json", { "properties" => { "author" => { "$ref" => "../../users/_user.schema.json" } } })
 
-    loaded = load(operation({ "$ref" => "#/$defs/A" }, "$defs": { "A" => { "$ref" => "_user.schema.json" } }))
+    loaded = load(operation({ "$ref" => "#/$defs/A" }, '$defs': { "A" => { "$ref" => "_user.schema.json" } }))
 
     expect(loaded["$defs"]).to eq(
       "A" => { "$ref" => "#/$defs/users.user" },
@@ -91,11 +91,12 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
 
   it "rewrites discriminators" do
     write("pets/_cat.schema.json", { "type" => "object" })
-    write("pets/_pet.schema.json", {
+    partial = {
       "oneOf" => [{ "$ref" => "#/$defs/Dog" }, { "$ref" => "./_cat.schema.json" }, { "$ref" => "#/$defs/Fox" }],
       "discriminator" => { "propertyName" => "kind", "mapping" => { "cat" => "./_cat.schema.json", "fox" => "Fox" } },
       "$defs" => { "Dog" => {}, "Fox" => {} }
-    })
+    }
+    write("pets/_pet.schema.json", partial)
 
     loaded = load(operation({ "$ref" => "../pets/_pet.schema.json" }))
 
@@ -105,15 +106,16 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
   end
 
   it "is what the validators can use, also where partials refer to each other" do
-    write("users/_user.schema.json", {
+    partial = {
       "type" => "object", "required" => ["id"],
       "properties" => { "id" => { "type" => "integer" }, "manager" => { "$ref" => "./_user.schema.json" } }
-    })
+    }
+    write("users/_user.schema.json", partial)
     validator = ActionController::OpenApi::ResponseValidator.new(load(operation({ "$ref" => "./_user.schema.json" })))
     response = ->(body) { double(status: 200, media_type: "application/json", body: JSON.generate(body)) }
 
-    expect { validator.validate!(response.({ id: 1, manager: { id: 2 } })) }.not_to raise_error
-    expect { validator.validate!(response.({ id: 1, manager: { id: "2" } })) }.to raise_error(ActionController::OpenApi::ResponseValidationError)
+    expect { validator.validate!(response.call({ id: 1, manager: { id: 2 } })) }.not_to raise_error
+    expect { validator.validate!(response.call({ id: 1, manager: { id: "2" } })) }.to raise_error(ActionController::OpenApi::ResponseValidationError)
   end
 
   it "keeps a name with other characters" do
@@ -146,17 +148,16 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
 
     it "refuses references inside a partial that can't be told apart from the operation's" do
       write("users/_user.schema.json", { "$ref" => "#/$defs/Role" })
-      expect_error(%r{_user\.schema\.json: .*"Role" is not defined in \$defs})
+      expect_error(/_user\.schema\.json: .*"Role" is not defined in \$defs/)
       write("users/_user.schema.json", { "$ref" => "#/properties/a" })
       expect_error(/can refer only to/)
     end
   end
 
   describe "the references of spec/fixtures/partial_schemas, which the content mapper reads too" do
-    fixtures = Pathname(__dir__).join("../../fixtures/partial_schemas")
-    refs = JSON.parse(fixtures.join("refs.json").read)
+    refs = JSON.parse(File.read(File.expand_path("../../fixtures/partial_schemas/refs.json", __dir__)))
 
-    before { FileUtils.cp_r("#{fixtures}/.", @tmpdir) }
+    before { FileUtils.cp_r("#{File.expand_path("../../fixtures/partial_schemas", __dir__)}/.", @tmpdir) }
 
     refs["accepted"].each do |ref|
       it("accepts #{ref}") { expect(schema_of(load(operation({ "$ref" => ref })))["$ref"]).to start_with("#/$defs/") }

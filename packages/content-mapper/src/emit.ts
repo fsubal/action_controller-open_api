@@ -11,7 +11,7 @@ import type { Diagnostic, Result } from "./kit/define.ts";
 import type { Path, SchemaFile } from "./parse.ts";
 import { Converter, isObject, propertyName, union, type Json } from "./schema-to-ts.ts";
 
-export function emit(file: SchemaFile, routes: Route[] = []): Result {
+export function emit(file: SchemaFile, routes: Route[] = [], viewDepth = Infinity): Result {
   const { diagnostics, report } = reporter(file);
   const operation = file.value;
   if (!isObject(operation)) {
@@ -26,7 +26,7 @@ export function emit(file: SchemaFile, routes: Route[] = []): Result {
     return value;
   };
 
-  const converter = new Converter(operation.$defs, report);
+  const converter = new Converter(operation.$defs, report, viewDepth);
   const parameters: ParameterDescriptor[] = [];
   const members = { path: [] as string[], query: [] as string[], header: [] as string[] };
   (Array.isArray(operation.parameters) ? operation.parameters : []).forEach((value, index) => {
@@ -90,7 +90,7 @@ export function emit(file: SchemaFile, routes: Route[] = []): Result {
 }
 
 /** A partial, which is a schema: its type, and its type in a form, where a file is a `Blob`. */
-export function emitPartial(file: SchemaFile): Result {
+export function emitPartial(file: SchemaFile, viewDepth = Infinity): Result {
   const { diagnostics, report } = reporter(file);
   const partial = file.value;
   if (isObject(partial) ? ["parameters", "requestBody", "responses"].some((key) => key in partial) : typeof partial !== "boolean") {
@@ -99,7 +99,7 @@ export function emitPartial(file: SchemaFile): Result {
   }
 
   const { $defs, ...own } = isObject(partial) ? partial : {};
-  const converter = new Converter($defs, report);
+  const converter = new Converter($defs, report, viewDepth);
   const schema = isObject(partial) ? own : partial;
   const type = converter.type(schema, []);
   const form = converter.type(schema, [], true);

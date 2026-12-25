@@ -150,6 +150,7 @@ import type { Schema as User } from "../views/users/_user.schema.yaml";
 - It exports types alone: `Schema`, `SchemaForm` (the same schema in a multipart form, where a file is a `Blob`) and `Schemas` (its `$defs`).
 - It must be a `.schema.yaml`, `.schema.yml` or `.schema.jsonc`, though the gem also reads `.schema.json`.
 - An operation's module refers to it with an `import type`, so an editor and `tsc --watch` follow its changes, and nothing of it is in your bundle.
+- It must be in the same `app/views` as the file that refers to it. In any other view path only the gem checks this.
 - Where the partial doesn't exist, tsc reports `Cannot find module './_user.schema.yaml'` at the top of the file that refers to it. A bundler doesn't notice, and the gem raises when it reads the operation.
 
 ## Limits

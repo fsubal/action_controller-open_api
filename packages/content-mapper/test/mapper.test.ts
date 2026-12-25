@@ -126,11 +126,17 @@ const bodyWith = (ref: string, contentType = "application/json") => `requestBody
 
 test("the references to partials that the gem accepts and rejects", () => {
   for (const ref of refs.accepted) {
-    const { code, diagnostics } = yaml(bodyWith(ref));
+    const { code, diagnostics } = mapper.transform(bodyWith(ref), "/srv/app/views/users/show.schema.yaml") as Result;
     assert.deepEqual(diagnostics, [], ref);
     assert.match(code, /^import type \{ Schema as Partial0 \} from "\.\.?\/.*";\n[^]*^export type Body = Partial0;$/m, ref);
   }
-  for (const ref of refs.rejected) assert.match(problems(bodyWith(ref))[0]?.[1] ?? "", /^Unsupported \$ref/, ref);
+  for (const ref of refs.rejected) assert.match(problems(bodyWith(ref), "/srv/app/views/users/show.schema.yaml")[0]?.[1] ?? "", /^Unsupported \$ref/, ref);
+  // Outside of app/views, what the view path is can't be known.
+  assert.deepEqual(problems(bodyWith("../../_user.schema.yaml"), "/srv/api/users/show.schema.yaml"), []);
+  // A partial is held to the same, and in an engine its own app/views counts.
+  const inEngine = (ref: string) => problems(`$ref: ${ref}`, "/srv/app/views/engine/app/views/users/_a.schema.yaml");
+  assert.deepEqual(inEngine("../_b.schema.yaml"), []);
+  assert.match(inEngine("../../_b.schema.yaml")[0]![1]!, /in the same app\/views/);
   assert.match(yaml(bodyWith("../shared/_my%20error.schema.yml")).code, /from "\.\.\/shared\/_my error\.schema\.yml"/);
   assert.match(problems(bodyWith("./_user.schema.json"))[0]![1]!, /Rename it to \.schema\.jsonc/);
 });
