@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
 
 - Partials: a schema in a file with a leading underscore, such as `_user.schema.yaml`, which other schema files refer to with `$ref: "./_user.schema.yaml"`. The TypeScript content mapper types them too.
