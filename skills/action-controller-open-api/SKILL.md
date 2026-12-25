@@ -63,11 +63,11 @@ $defs:
 
 - **Use `.schema.yaml` or `.schema.jsonc`, not `.schema.json`.** TypeScript gives `.json` files to no mapper, so the import is the raw JSON, and `fromOperation` rejects it. If both exist for one action, the gem reads the `.json`.
 - **Schemas are OpenAPI 3.1** (JSON Schema 2020-12). Write `type: [string, "null"]`, not `nullable: true`, which is ignored, and `exclusiveMinimum: 0`, not `exclusiveMinimum: true`, which raises an `ArgumentError`.
-- Name the file after the action, with no leading underscore: `show`, not `_show`. The gem ignores `_show.schema.yaml` with a warning.
+- Name the file after the action, with no leading underscore: `show`, not `_show`. A leading underscore makes a partial, and the gem ignores an operation in one, with a warning.
 - **List `required`.** A property that isn't in it is `T | undefined` in TypeScript, and Rails won't notice when it is missing.
 - Name an array in the query `ids`, not `ids[]`, and send it as `ids[]=1&ids[]=2`. The client and the generated document add the brackets.
 - **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
-- `$ref` reaches only `#/$defs/<name>` in the same file. Schemas can't be shared between files.
+- `$ref` reaches `#/$defs/<name>` in the same file, and partials. **To share a schema between files, make it a partial** (gem and npm package newer than 0.1.0): `app/views/users/_user.schema.yaml` holds the schema itself, with `$defs` of its own if needed, and others refer to it by relative path with the extension, `$ref: "./_user.schema.yaml"` or `"../users/_user.schema.yaml"`. No `#/…` may follow the path. In TypeScript, `import type { Schema as User } from "../views/users/_user.schema.yaml"` gives its type.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans as values, and plain strings as keys.
 - **Write `required: true` in `requestBody`** where the action needs a body. Without it, a request with no body at all passes, and `body` is optional in TypeScript.
 
@@ -206,6 +206,8 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | `TS18068: Content mappers require the '--runExternalCode'…` | The flag is missing from the command |
 | `TS18075: The content mapper package … could not be resolved` | `node_modules` isn't installed where the tsconfig is |
 | `Cannot find module '….schema.yaml'` | The tsconfig in effect lacks `contentMappers`, or an older TypeScript is running |
+| `Cannot find module './_….schema.yaml'`, in a schema file | Its `$ref` names a partial that doesn't exist |
+| `Could not read the schema file …: $ref …` | The gem can't use a reference to a partial; the message says why |
 | `… has no default export` | The schema file has an error: open it, or run `tsc`. In an editor, also see [vscode.md](references/vscode.md) |
 | `… is not a module`, only in the editor | The mapper couldn't start; see [vscode.md](references/vscode.md) |
 | `Property 'route' is missing` | The action isn't in `config/openapi_routes.json`: run the task and read its warnings |

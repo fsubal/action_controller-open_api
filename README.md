@@ -20,7 +20,7 @@ bundle add action_controller-open_api
 
 ### 1. Define schema files in `app/views`
 
-Place a schema file next to the view templates for each controller action. Name it `<action>.schema.<ext>` with **no leading underscore** (legacy `_show.schema.*` files are ignored with a warning).
+Place a schema file next to the view templates for each controller action. Name it `<action>.schema.<ext>` with **no leading underscore**. A file with one is a [partial](#share-schemas-between-files).
 
 Supported extensions (in precedence order if more than one exists for the same action):
 
@@ -124,8 +124,43 @@ For actions that accept a request body (such as `create` or `update`):
 
 A few notes on writing schemas:
 
-- **Reusable definitions:** You can put shared schemas under `$defs` at the top level of a file and reference them with `"$ref": "#/$defs/Item"`. External `$ref`s and references across files are not supported.
+- **Reusable definitions:** You can put shared schemas under `$defs` at the top level of a file and reference them with `"$ref": "#/$defs/Item"`. To use a schema in several files, make it a [partial](#share-schemas-between-files).
 - **YAML syntax:** YAML files are parsed as YAML 1.1. Unquoted mapping keys such as `200:`, `no:`, and `on:` are kept as strings automatically. Unquoted YAML *values* like `yes`, `no`, `on`, and `off` are parsed as booleans. YAML aliases (`*name`) and unquoted dates are not supported.
+
+#### Share schemas between files
+
+A schema file with a leading underscore is a partial, like the view partial it can sit beside. It holds a schema instead of an operation:
+
+```yaml
+# app/views/users/_user.schema.yaml
+type: object
+required: [id, role]
+properties:
+  id: { type: integer }
+  role: { $ref: "#/$defs/Role" }
+$defs:
+  Role: { enum: [admin, member] }
+```
+
+Refer to it from any schema, in an operation or in another partial, by its path from the file you are writing:
+
+```yaml
+# app/views/users/show.schema.yaml
+responses:
+  200:
+    description: The user
+    content:
+      application/json:
+        schema: { $ref: "./_user.schema.yaml" }
+```
+
+- Write the path with its extension, such as `../users/_user.schema.yaml` from another directory. The two files may be in different formats.
+- A partial is referred to as a whole: `./_user.schema.yaml#/$defs/Role` is an error. Give `Role` a partial of its own instead.
+- `#/$defs/...` in a partial means the partial's own `$defs`. Partials may refer to each other, and to themselves.
+- A partial can have no `$id`. It is referred to by its path.
+- The file must be in the same view path (such as `app/views`) as the operation.
+- In the generated document, the partial is the component `users.user`, and its `Role` is `users.user.Role`. Where a `discriminator` chooses between partials, give it a `mapping`.
+- The gem doesn't connect a partial's schema to its view. `json.partial! "users/user"` needs a `$ref` of its own in the schema file.
 
 ### 2. Enable request and response validation
 

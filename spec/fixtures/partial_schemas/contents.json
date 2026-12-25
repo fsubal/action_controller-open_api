@@ -1,0 +1,13 @@
+{
+  "accepted": [
+    { "type": "object", "properties": { "$id": { "type": "string" } } },
+    { "type": "object", "example": { "$id": "urn:example:user" } }
+  ],
+  "rejected": [
+    { "$id": "urn:example:user", "type": "string" },
+    { "type": "object", "properties": { "role": { "$id": "role", "type": "string" } } },
+    { "$ref": "#/$defs/Role", "$defs": { "Role": { "$id": "role", "type": "string" } } },
+    { "$ref": "#/$defs/None" },
+    { "responses": {} }
+  ]
+}

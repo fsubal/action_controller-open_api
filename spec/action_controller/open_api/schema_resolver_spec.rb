@@ -97,6 +97,15 @@ RSpec.describe ActionController::OpenApi::SchemaResolver do
         expect(resolver.resolve("items", "show", [@tmpdir])).to eq({ "summary" => "After" })
       end
 
+      it "picks up edited partials" do
+        create_schema("items/show.schema.yaml", 'responses: { 200: { content: { application/json: { schema: { $ref: "./_item.schema.yaml" } } } } }')
+        create_schema("items/_item.schema.yaml", "type: string")
+        expect(resolver.resolve("items", "show", [@tmpdir])["$defs"]).to eq("items.item" => { "type" => "string" })
+
+        create_schema("items/_item.schema.yaml", "type: integer")
+        expect(resolver.resolve("items", "show", [@tmpdir])["$defs"]).to eq("items.item" => { "type" => "integer" })
+      end
+
       it "picks up added and removed schemas" do
         expect(resolver.resolve("items", "show", [@tmpdir])).to be_nil
 

@@ -56,6 +56,26 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       expect(doc["info"]).to eq info
     end
 
+    it "makes a partial one component, however many operations refer to it" do
+      with_rails_routes { resources :items, only: %i[index show] }
+      ref = 'responses: { 200: { content: { application/json: { schema: { $ref: "./_item.schema.yaml" } } } } }'
+      create_schema("items/index.schema.yaml", ref)
+      create_schema("items/show.schema.yaml", ref)
+      create_schema("items/_item.schema.yaml", <<~YAML)
+        properties: { size: { $ref: "#/$defs/Size" } }
+        $defs: { Size: { type: integer } }
+      YAML
+
+      doc = described_class.new(view_paths: [@tmpdir]).as_json
+
+      expect(doc["components"]["schemas"]).to eq(
+        "items.item" => { "properties" => { "size" => { "$ref" => "#/components/schemas/items.item.Size" } } },
+        "items.item.Size" => { "type" => "integer" }
+      )
+      schemas = doc["paths"].values.map { |path| path.dig("get", "responses", "200", "content", "application/json", "schema") }
+      expect(schemas).to eq [{ "$ref" => "#/components/schemas/items.item" }] * 2
+    end
+
     it "maps schema files to OpenAPI paths" do
       schema = {
         "summary" => "List items",

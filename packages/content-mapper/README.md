@@ -129,7 +129,7 @@ There is an entry for each other host too: `/esbuild` (also for `Bun.build`), `/
 Schemas are read as the gem reads them:
 
 - They are OpenAPI 3.1, so a nullable string is `type: [string, "null"]`. OpenAPI 3.0's `nullable` is ignored.
-- `$ref` resolves `#/$defs/<name>` inside a schema. Any other is an error in the file.
+- `$ref` resolves `#/$defs/<name>` and [partials](#partials) inside a schema. Any other is an error in the file.
 - YAML is 1.1, so an unquoted `yes` or `off` is a boolean, but as a key it is the string as written (`no: { type: integer }`). Aliases and unquoted dates, which the gem refuses, are errors.
 - The body is `application/json`, or else `multipart/form-data`, where a `format: binary` string is a `Blob`.
 - JSON responses are parsed and other content is a `Blob`. A status that declares both has a union of the two, read by the response's content type. Ask for the other content with `options.headers.Accept`.
@@ -138,6 +138,20 @@ Schemas are read as the gem reads them:
 - A keyword with no counterpart in types is ignored.
 
 Queries and forms are written the way Rails reads them: `ids[]=1&ids[]=2`, `filter[name]=a`.
+
+## Partials
+
+A schema file with a leading underscore is a [partial](https://github.com/fsubal/action_controller-open_api#share-schemas-between-files), a schema that others refer to with `$ref: "./_user.schema.yaml"`. It needs a gem and an npm package newer than 0.1.0. You can import its type too:
+
+```ts
+import type { Schema as User } from "../views/users/_user.schema.yaml";
+```
+
+- It exports types alone: `Schema`, `SchemaForm` (the same schema in a multipart form, where a file is a `Blob`) and `Schemas` (its `$defs`).
+- It must be a `.schema.yaml`, `.schema.yml` or `.schema.jsonc`, though the gem also reads `.schema.json`.
+- An operation's module refers to it with an `import type`, so an editor and `tsc --watch` follow its changes, and nothing of it is in your bundle.
+- It must be in the same `app/views` as the file that refers to it. In any other view path only the gem checks this.
+- Where the partial doesn't exist, tsc reports `Cannot find module './_user.schema.yaml'` at the top of the file that refers to it. A bundler doesn't notice, and the gem raises when it reads the operation.
 
 ## Limits
 

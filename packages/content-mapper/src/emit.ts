@@ -1,15 +1,18 @@
 // An operation as an ES module. Its types are the whole schema; its value is only what a client
-// needs to build the request and read the response, so no schema ends up in a bundle. The module
-// imports nothing: an import would resolve from the views' directory, where the package may not be
+// needs to build the request and read the response, so no schema ends up in a bundle.
+//
+// A partial (`_user.schema.yaml`) is a module of types alone, and a reference to one is an
+// `import type` of it. So tsc finds the partial, follows its changes, and allows two to refer to each
+// other, while a bundler, which gets the code without its types, never hears of it. The module imports
+// nothing else: an import would resolve from the views' directory, where the package may not be
 // installed.
 import type { BodyKind, OperationDescriptor, ParameterDescriptor, ResponseKind, Route } from "./client/types.ts";
 import type { Diagnostic, Result } from "./kit/define.ts";
 import type { Path, SchemaFile } from "./parse.ts";
 import { Converter, isObject, propertyName, union, type Json } from "./schema-to-ts.ts";
 
-export function emit(file: SchemaFile, routes: Route[] = []): Result {
-  const diagnostics: Diagnostic[] = [];
-  const report = (path: Path, message: string) => void diagnostics.push({ message, ...file.locate(path) });
+export function emit(file: SchemaFile, routes: Route[] = [], viewDepth = Infinity): Result {
+  const { diagnostics, report } = reporter(file);
   const operation = file.value;
   if (!isObject(operation)) {
     report([], "Expected an OpenAPI operation object.");
@@ -23,7 +26,7 @@ export function emit(file: SchemaFile, routes: Route[] = []): Result {
     return value;
   };
 
-  const converter = new Converter(operation.$defs, report);
+  const converter = new Converter(operation.$defs, report, viewDepth);
   const parameters: ParameterDescriptor[] = [];
   const members = { path: [] as string[], query: [] as string[], header: [] as string[] };
   (Array.isArray(operation.parameters) ? operation.parameters : []).forEach((value, index) => {
@@ -71,7 +74,8 @@ export function emit(file: SchemaFile, routes: Route[] = []): Result {
 
   const descriptor: OperationDescriptor = { ...chosen(routes, parameters), parameters, body, responses };
   const code = [
-    `export type Schemas = ${block([...converter.definitions].map(([name, type]) => `${propertyName(name)}: ${type}`))};`,
+    ...converter.imports,
+    schemas(converter),
     `export type PathParams = ${block(members.path)};`,
     `export type Query = ${block(members.query)};`,
     `export type HeaderParams = ${block(members.header)};`,
@@ -84,6 +88,36 @@ export function emit(file: SchemaFile, routes: Route[] = []): Result {
   ].join("\n");
   return { code, diagnostics };
 }
+
+/** A partial, which is a schema: its type, and its type in a form, where a file is a `Blob`. */
+export function emitPartial(file: SchemaFile, viewDepth = Infinity): Result {
+  const { diagnostics, report } = reporter(file);
+  const partial = file.value;
+  if (isObject(partial) ? ["parameters", "requestBody", "responses"].some((key) => key in partial) : typeof partial !== "boolean") {
+    report([], isObject(partial) ? "A file with a leading underscore is a partial, which holds a schema. Remove the underscore from an operation's." : "Expected a schema.");
+    return { code: "export {};\n", diagnostics };
+  }
+
+  const { $defs, ...own } = isObject(partial) ? partial : {};
+  const converter = new Converter($defs, report, viewDepth, true);
+  const schema = isObject(partial) ? own : partial;
+  const type = converter.type(schema, []);
+  const form = converter.type(schema, [], true);
+  const code = [...converter.imports, schemas(converter), `export type Schema = ${type};`, `export type SchemaForm = ${form === type ? "Schema" : form};`, ""].join("\n");
+  return { code, diagnostics };
+}
+
+/** Collects problems, each once: a definition with a file in it is converted twice. */
+function reporter(file: SchemaFile) {
+  const diagnostics: Diagnostic[] = [];
+  const report = (path: Path, message: string) => {
+    const range = file.locate(path);
+    if (!diagnostics.some((known) => known.message === message && known.start === range.start)) diagnostics.push({ message, ...range });
+  };
+  return { diagnostics, report };
+}
+
+const schemas = (converter: Converter): string => `export type Schemas = ${block([...converter.definitions].map(([name, type]) => `${propertyName(name)}: ${type}`))};`;
 
 /**
  * The one route whose `{names}` are the schema's path parameters, or the candidates where several

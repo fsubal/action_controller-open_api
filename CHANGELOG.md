@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Partials: a schema in a file with a leading underscore, such as `_user.schema.yaml`, which other schema files refer to with `$ref: "./_user.schema.yaml"`. The TypeScript content mapper types them too.
+
+### Changed
+
+- A file with a leading underscore is reported as ignored only if it holds an operation.
+
 ## [0.1.0] - 2026-12-24
 
 The first release. What is changed and fixed is so for those who used the gem from GitHub before it.
