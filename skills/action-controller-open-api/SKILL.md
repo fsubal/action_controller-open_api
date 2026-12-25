@@ -124,6 +124,8 @@ bin/rails action_controller_openapi:routes:check
 
 It writes nothing, and fails if the file is missing or out of date. Skipped routes are only warnings.
 
+For a frontend in another repository, `bin/rails action_controller_openapi:export` writes the schema files, the routes and the document to one directory; see [api-only.md](references/api-only.md#two-repositories).
+
 A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning, as is an action routed inside a mounted engine. Of an action's several routes, the one whose `{names}` are the schema's path parameters is taken; where more than one fits, there is a type error. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
 
 ## The documentation page

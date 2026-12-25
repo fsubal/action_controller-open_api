@@ -74,14 +74,18 @@ namespace :action_controller_openapi do
     $stdout.puts JSON.pretty_generate(operation)
   end
 
+  warn_skipped = lambda do |skipped|
+    skipped.each do |file, reasons|
+      reasons.each { |reason| warn "[action_controller-open_api] Skipped a route of #{file}: #{reason}" }
+    end
+  end
+
   route_exporter = lambda do
     exporter = ActionController::OpenApi::RouteExporter.new(
       root: Rails.root,
       view_paths: ActionController::Base.view_paths.map(&:to_path)
     )
-    exporter.skipped.each do |file, reasons|
-      reasons.each { |reason| warn "[action_controller-open_api] Skipped a route of #{file}: #{reason}" }
-    end
+    warn_skipped.call(exporter.skipped)
     exporter
   end
 
@@ -106,6 +110,34 @@ namespace :action_controller_openapi do
     end
   end
 
+  desc "Write the schema files, their routes and the document to a directory (default: tmp/openapi) for a frontend in " \
+       "another repository. NPM_PACKAGE_NAME and NPM_PACKAGE_VERSION make it an npm package"
+  task :export, [:directory] => :environment do |_t, args|
+    npm_package = { "name" => ENV["NPM_PACKAGE_NAME"].presence, "version" => ENV["NPM_PACKAGE_VERSION"].presence }
+    abort "Set both NPM_PACKAGE_NAME and NPM_PACKAGE_VERSION, or neither" if npm_package.values.one?
+
+    export = ActionController::OpenApi::SchemaExport.new(
+      root: Rails.root,
+      view_paths: ActionController::Base.view_paths.map(&:to_path),
+      info: ActionController::OpenApi.configuration.info,
+      security_schemes: ActionController::OpenApi.configuration.security_schemes,
+      npm_package: (npm_package if npm_package.values.all?)
+    )
+    warn_skipped.call(export.skipped)
+
+    directory = Rails.root.join(args[:directory].presence || "tmp/openapi").cleanpath
+    begin
+      export.write(directory)
+    rescue ActionController::OpenApi::SchemaExport::DirectoryNotEmptyError => e
+      abort e.message
+    end
+    puts "Written: #{directory}"
+
+    if directory.to_s.start_with?("#{Rails.public_path}/")
+      warn "[action_controller-open_api] Rails serves what is in #{Rails.public_path}, so the schemas are public if this is deployed"
+    end
+  end
+
   desc "Precompile OpenAPI document and Redoc HTML to public/openapi/"
   task precompile: :environment do
     require "fileutils"
@@ -127,36 +159,8 @@ namespace :action_controller_openapi do
     File.write(json_path, json_string)
     puts "Written: #{json_path}"
 
-    # `import` can't check the integrity hash, so it waits for the `<script>` that
-    # does: `load` fires only if the hash matches, and `import` then reuses that module.
-    html = <<~HTML
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>API Documentation</title>
-        <meta charset="utf-8"/>
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-          body { margin: 0; padding: 0; }
-        </style>
-      </head>
-      <body>
-        <redoc></redoc>
-        #{ActionController::OpenApi.configuration.redoc_script_tag}
-        <script>
-          var spec = #{ERB::Util.json_escape(json_string)};
-          document.getElementById('redoc-js').addEventListener('load', function () {
-            import(this.src).then(function (redoc) {
-              redoc.init(spec, { disableTelemetry: true }, document.querySelector('redoc'));
-            });
-          });
-        </script>
-      </body>
-      </html>
-    HTML
-
     html_path = output_dir.join("index.html")
-    File.write(html_path, html)
+    File.write(html_path, ActionController::OpenApi::StaticPage.new(json_string).to_html)
     puts "Written: #{html_path}"
 
     if ActionController::OpenApi::RouteInspector.new.document_page_at?("/openapi")

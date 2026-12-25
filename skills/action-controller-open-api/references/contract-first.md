@@ -31,14 +31,14 @@ rules:
 
 ```sh
 bin/rails action_controller_openapi:routes:check
-bin/rails action_controller_openapi:precompile   # fails on broken YAML or a missing partial
-npx @redocly/cli lint public/openapi/openapi.json
+bin/rails action_controller_openapi:export   # fails on broken YAML or a missing partial
+npx @redocly/cli lint tmp/openapi/openapi.json
 ```
 
 - The linter reports unknown keys, `nullable`, and examples that don't fit their schema.
-- Stop at the first failure. When `precompile` fails, the `openapi.json` of an earlier run is still there to be linted.
+- Stop at the first failure. When `export` fails, the `openapi.json` of an earlier run may still be there to be linted.
 - An action with no route is left out of the document, so the linter never sees it. `routes:check` only warns: `no route leads to users#show`.
-- `precompile` writes into `public/`. Don't deploy that; see [api-only.md](api-only.md#without-the-content-mapper).
+- `export` needs a version of the gem after 0.2.0. Before that, `precompile` writes the document to `public/openapi/`, which must not be deployed if the API isn't public.
 - The linter sends usage data unless `REDOCLY_TELEMETRY=off`.
 
 ## 2. Hand it over
@@ -46,13 +46,13 @@ npx @redocly/cli lint public/openapi/openapi.json
 Merge the contract, then publish it as a prerelease:
 
 ```sh
-npm version 1.3.0-rc.1 --no-git-tag-version
-npm publish --tag next   # npm before 11 makes it `latest` without the tag
+NPM_PACKAGE_NAME=@acme/api-schemas NPM_PACKAGE_VERSION=1.3.0-rc.1 bin/rails action_controller_openapi:export
+npm publish ./tmp/openapi --tag next   # npm before 11 makes it `latest` without the tag
 ```
 
 The frontend installs that exact version: a range such as `^1.2.0` doesn't take a prerelease.
 
-Without a registry, a commit works as a dependency. npm takes only what `files` lists in the `package.json` at the Rails root, though it fetches the whole repository to do so:
+Without a registry, hand over the [exported directory](api-only.md#as-a-directory), or use a commit as a dependency. For the latter, npm takes only what `files` lists in [the `package.json` at the Rails root](api-only.md#without-exporting), though it fetches the whole repository to do so:
 
 ```sh
 npm install "git+ssh://git@github.com/acme/api.git#<commit>"

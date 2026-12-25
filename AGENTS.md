@@ -33,11 +33,13 @@ lib/action_controller/open_api/
 ├── definitions.rb          # Finds the $defs that a schema refers to
 ├── component_schemas.rb    # Turns the $defs of all files into components/schemas
 ├── document_builder.rb     # Assembles full OpenAPI 3.1 document
+├── static_page.rb          # Redoc and the document as one HTML file
+├── schema_export.rb        # Writes schema files, routes and document to a directory for another repository
 ├── errors.rb               # RequestValidationError, ResponseValidationError
 ├── test_helper.rb          # Framework-agnostic test assertion (Minitest + RSpec)
 ├── rspec.rb                # RSpec matcher wrapper + auto-include for request specs
 ├── document_page/          # Mountable Rails Engine serving Redoc UI
-└── tasks/                  # Rake task for static OpenAPI + Redoc generation
+└── tasks/                  # Rake tasks: static document, routes, export
 ```
 
 Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema via `SchemaResolver` → `SchemaFinder`, then runs `RequestValidator#validate!` before yielding and `ResponseValidator#validate!` after. `validate_request_by_openapi_schema!` and `validate_response_by_openapi_schema!` do one side each.

@@ -14,7 +14,7 @@ A content mapper reads **files on disk, not URLs**, so they must be there when `
 | Situation | Way |
 |---|---|
 | One repository, `api/` and `web/` | [Import across directories](#one-repository) |
-| Two repositories, both yours | [Publish the schemas as an npm package](#two-repositories) |
+| Two repositories, both yours | [Export the schemas](#two-repositories), as an npm package or a directory |
 | The frontend can't use TypeScript 7.1, isn't TypeScript, or belongs to others | [Generate from the OpenAPI document](#without-the-content-mapper) |
 
 ## One repository
@@ -31,7 +31,65 @@ Set up `web/` as in SKILL.md; `api/` needs no `package.json`. Then:
 
 ## Two repositories
 
-Publish from the Rails repository, with this `package.json` at its root:
+`export` writes everything the frontend needs to one directory, in the layout above (gem after version 0.2.0):
+
+```sh
+bin/rails action_controller_openapi:export                  # to tmp/openapi
+bin/rails 'action_controller_openapi:export[dist/schemas]'  # or elsewhere, from the Rails root
+```
+
+```
+tmp/openapi/
+├── app/views/users/show.schema.yaml   # every schema file and partial, as written
+├── config/openapi_routes.json         # from the routes as they are now, not a copy of the committed file
+├── openapi.json                       # the whole document
+└── index.html                         # the same as a page
+```
+
+- It refuses a directory with something in it, so that no deleted schema stays behind. Delete the last export first.
+- It fails, and writes nothing, where the file of a routed action can't be read. Read its warnings too: an action with no route is left out of the routes and the document.
+- Don't export to `public/`, which Rails serves.
+
+### As an npm package
+
+With both of these set, the directory also gets a `package.json`:
+
+```sh
+NPM_PACKAGE_NAME=@acme/api-schemas NPM_PACKAGE_VERSION=1.3.0 bin/rails action_controller_openapi:export
+npm publish ./tmp/openapi
+```
+
+```ts
+import usersShow from "@acme/api-schemas/app/views/users/show.schema.yaml";
+```
+
+- Schemas describe internals: publish to a private registry, and look at `npm pack --dry-run ./tmp/openapi` first. On npmjs.com a name without a scope (`@acme/`) is always public.
+- For more fields, such as the `repository` that GitHub Packages links to, run `npm pkg set` in the directory before publishing. Add no `exports`, or make sure it lets these paths through.
+- The version is a contract. Removing a response property or adding a required parameter is a major change. Deploy an addition on the API before the frontend that uses it; for a removal, the frontend first.
+
+### As a directory
+
+Any way of copying it works, with no registry: put it anywhere in the frontend, such as `vendor/api-schemas/`, and import by relative path.
+
+- **An artifact of CI expires**, after 90 days at most on a public GitHub repository. It suits trying a pull request. For a version that the frontend keeps, attach an archive to a GitHub release, or commit the copy.
+- Replace the whole directory rather than copying over it, or deleted schemas remain.
+
+### In CI
+
+```yaml
+- run: bin/rails action_controller_openapi:export
+  env:
+    NPM_PACKAGE_NAME: "@acme/api-schemas" # these two for npm only
+    NPM_PACKAGE_VERSION: ${{ inputs.version }}
+- run: npm publish ./tmp/openapi
+# or, as a directory:
+- uses: actions/upload-artifact@v7
+  with: { name: api-schemas, path: tmp/openapi }
+```
+
+### Without exporting
+
+A Git dependency needs no build. It takes this `package.json` at the root of the Rails repository, and the committed `config/openapi_routes.json`, so keep `routes:check` in CI:
 
 ```json
 {
@@ -41,17 +99,7 @@ Publish from the Rails repository, with this `package.json` at its root:
 }
 ```
 
-```ts
-import usersShow from "@acme/api-schemas/app/views/users/show.schema.yaml";
-```
-
-- Add no `exports` field, or make sure it lets these paths through.
-- Schemas describe internals: publish to a private registry, and look at `npm pack --dry-run` first.
-- If the Rails root already has a `package.json` for something else, copy the two paths into a staging directory and publish that.
-- In the publishing job, run `bin/rails action_controller_openapi:routes:check` first, or a stale path goes out in the package.
-- The version is a contract. Removing a response property or adding a required parameter is a major change. Deploy an addition on the API before the frontend that uses it; for a removal, the frontend first.
-
-A Git submodule, or a script that copies the files at a pinned commit, works too and needs no registry. Put them under one directory (`api/app/views/…`, `api/config/…`) so the layout holds. A submodule brings the whole Rails repository, and every CI and hosting clone must fetch it.
+A Git submodule works too. It brings the whole Rails repository, and every CI and hosting clone must fetch it.
 
 To give the frontend schemas that Rails doesn't implement yet, see [contract-first.md](contract-first.md).
 
@@ -87,12 +135,12 @@ Then, in Rails:
 Generate a document and use any OpenAPI tool on it. The frontend then needs neither TypeScript 7 nor any setup of its editor:
 
 ```sh
-bin/rails action_controller_openapi:precompile   # public/openapi/openapi.json
-npx openapi-typescript openapi.json -o src/api.d.ts
+bin/rails action_controller_openapi:export   # tmp/openapi/openapi.json
+npx openapi-typescript tmp/openapi/openapi.json -o src/api.d.ts
 ```
 
-- It also writes `public/openapi/index.html`, and **anything in `public/` is served**. If the API isn't public, run this in CI, keep the JSON as an artifact, and don't deploy the directory.
-- That page loads Redoc from a CDN; see [The documentation page](../SKILL.md#the-documentation-page). The JSON needs nothing of the kind.
+- `precompile` writes the same document to `public/openapi/`, and **anything in `public/` is served**. Use it only for a public API.
+- `index.html` loads Redoc from a CDN; see [The documentation page](../SKILL.md#the-documentation-page). The JSON needs nothing of the kind.
 - `openapi-typescript` needs TypeScript 5 as a peer, which such a frontend usually has.
 - The types are now a copy. Regenerate them in CI, and fail on a diff.
 
