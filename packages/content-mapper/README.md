@@ -141,7 +141,7 @@ Queries and forms are written the way Rails reads them: `ids[]=1&ids[]=2`, `filt
 
 ## Partials
 
-A schema file with a leading underscore is a [partial](https://github.com/fsubal/action_controller-open_api#share-schemas-between-files), a schema that others refer to with `$ref: "./_user.schema.yaml"`. It needs a gem and an npm package newer than 0.1.0. You can import its type too:
+A schema file with a leading underscore is a [partial](https://github.com/fsubal/action_controller-open_api#share-schemas-between-files), a schema that others refer to with `$ref: "./_user.schema.yaml"`. It needs version 0.2.0 or later of both the gem and the npm package. You can import its type too:
 
 ```ts
 import type { Schema as User } from "../views/users/_user.schema.yaml";

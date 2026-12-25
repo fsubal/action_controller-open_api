@@ -1,6 +1,6 @@
 {
   "name": "action-controller-open-api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Import the OpenAPI operation schemas of action_controller-open_api from TypeScript, typed, and call them with a typed fetch client.",
   "license": "MIT",
   "type": "module",
