@@ -1,7 +1,8 @@
 // The content mapper for the operation schemas of action_controller-open_api, the files beside a
 // Rails app's views (`app/views/users/show.schema.yaml`). `.schema.json` is not here: TypeScript
 // lets no mapper claim an extension that ends in `.json`.
-import { emit } from "./emit.ts";
+import { basename } from "node:path";
+import { emit, emitPartial } from "./emit.ts";
 import { defineMapper } from "./kit/define.ts";
 import { parse } from "./parse.ts";
 import { routesOf } from "./routes.ts";
@@ -13,6 +14,7 @@ export default defineMapper({
   transform(source, path) {
     const file = parse(source, path);
     if (file.diagnostics.length) return { code: "export {};\n", diagnostics: file.diagnostics };
+    if (basename(path).startsWith("_")) return emitPartial(file);
     let routes: Route[];
     try {
       routes = routesOf(path);

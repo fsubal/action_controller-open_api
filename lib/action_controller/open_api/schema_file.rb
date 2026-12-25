@@ -47,6 +47,11 @@ module ActionController
         "app/views/#{controller_path}/#{action_name}.schema.{#{extensions}}"
       end
 
+      # Whether a file holds an operation. If not, it holds a schema, as a partial does.
+      def operation?(content)
+        content.is_a?(Hash) && %w[parameters requestBody responses].any? { |key| content.key?(key) }
+      end
+
       # "show.schema.jsonc" => "show"
       def action_name(filename)
         filename.sub(EXTENSION_PATTERN, "")

@@ -9,12 +9,7 @@ responses:
     description: A single item
     content:
       application/json:
-        schema:
-          type: object
-          required: [id, name]
-          properties:
-            id: { type: integer }
-            name: { type: string }
+        schema: { $ref: "./_item.schema.yaml" }
   404:
     description: No such item
     content:

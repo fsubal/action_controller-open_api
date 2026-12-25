@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import mapper from "../src/mapper.ts";
+import { javascript } from "../src/kit/run.ts";
 import { parse } from "../src/parse.ts";
 import type { Result } from "../src/kit/define.ts";
 
@@ -120,9 +121,50 @@ responses:
   assert.match(code, /"responses":\{"200":"json","201":"blob","204":"none","422":"json","4XX":"none","default":"none"\}/);
 });
 
+const refs = JSON.parse(readFileSync(new URL("../../../spec/fixtures/partial_schemas/refs.json", import.meta.url), "utf8")) as { accepted: string[]; rejected: string[] };
+const bodyWith = (ref: string, contentType = "application/json") => `requestBody: { content: { ${contentType}: { schema: { $ref: ${JSON.stringify(ref)} } } } }`;
+
+test("the references to partials that the gem accepts and rejects", () => {
+  for (const ref of refs.accepted) {
+    const { code, diagnostics } = yaml(bodyWith(ref));
+    assert.deepEqual(diagnostics, [], ref);
+    assert.match(code, /^import type \{ Schema as Partial0 \} from "\.\.?\/.*";\n[^]*^export type Body = Partial0;$/m, ref);
+  }
+  for (const ref of refs.rejected) assert.match(problems(bodyWith(ref))[0]?.[1] ?? "", /^Unsupported \$ref/, ref);
+  assert.match(yaml(bodyWith("../shared/_my%20error.schema.yml")).code, /from "\.\.\/shared\/_my error\.schema\.yml"/);
+  assert.match(problems(bodyWith("./_user.schema.json"))[0]![1]!, /Rename it to \.schema\.jsonc/);
+});
+
+test("a partial is imported once, by one path, and leaves nothing in the JavaScript", () => {
+  const { code } = yaml(`
+requestBody: { content: { multipart/form-data: { schema: { $ref: "#/$defs/Form" } } } }
+responses:
+  200: { content: { application/json: { schema: { anyOf: [{ $ref: "_user.schema.yaml" }, { $ref: "./_user.schema.yaml" }, { $ref: "../a/_b.schema.yml" }] } } } }
+$defs:
+  Form: { type: object, properties: { user: { $ref: "../app/../app/_user.schema.yaml" } } }
+`);
+  assert.equal(code.match(/^import/gm)!.length, 3);
+  assert.match(code, /  200: \(Partial1 \| Partial2\);/);
+  assert.match(code, /  FormForm: \{ user\?: Partial0Form \};/);
+  assert.doesNotMatch(javascript(code), /import|Partial/);
+});
+
+test("a partial is a module of types", () => {
+  const partial = (source: string) => mapper.transform(source, "/app/_user.schema.yaml") as Result;
+  const plain = partial(`type: object\nproperties: { role: { $ref: "#/$defs/Role" } }\n$defs: { Role: { enum: [a] } }`);
+  assert.deepEqual(plain.diagnostics, []);
+  assert.equal(plain.code, `export type Schemas = {\n  Role: "a";\n};\nexport type Schema = { role?: Schemas["Role"] };\nexport type SchemaForm = Schema;\n`);
+  assert.equal(javascript(plain.code).trim(), "");
+  assert.match(partial("{ type: string, format: binary }").code, /Schema = string;\nexport type SchemaForm = Blob;/);
+  assert.match(partial("true").code, /Schema = unknown;/);
+  assert.deepEqual(partial(`$ref: "#/$defs/None"`).diagnostics!.map((d) => d.message), ['"None" is not defined in $defs.']);
+  assert.match(partial("responses: {}").diagnostics![0]!.message, /leading underscore is a partial/);
+  assert.match(partial("").diagnostics![0]!.message, /Expected a schema/);
+});
+
 test("problems are reported where they are", () => {
   assert.deepEqual(problems(`responses:\n  200: { content: { application/json: { schema: { $ref: "./user.yaml" } } } }`), [
-    [`"./user.yaml"`, `Unsupported $ref "./user.yaml". action_controller-open_api resolves only "#/$defs/<name>".`],
+    [`"./user.yaml"`, `Unsupported $ref "./user.yaml". action_controller-open_api resolves only "#/$defs/<name>" and partials, as in "./_user.schema.yaml".`],
   ]);
   assert.deepEqual(problems(`responses:\n  404: { $ref: "#/components/responses/NotFound" }`), [[`"#/components/responses/NotFound"`, "action_controller-open_api resolves $ref only inside a schema."]]);
   assert.deepEqual(problems("a: &x { b: 1 }\nc: *x\n"), [["*x", "YAML aliases are not supported by action_controller-open_api. Use $defs and $ref."]]);

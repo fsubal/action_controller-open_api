@@ -1,5 +1,6 @@
 // The types of the client, checked by tsc alone: each `@ts-expect-error` fails if its line is valid.
 import { ApiError, createClient, unwrap } from "action-controller-open-api/client";
+import type { Schema as User, Schemas as UserSchemas } from "../app/views/users/_user.schema.yaml";
 import usersCreate from "../app/views/users/create.schema.jsonc";
 import usersIndex, { type Query } from "../app/views/users/index.schema.yml";
 import usersShow, { type Responses, type Schemas } from "../app/views/users/show.schema.yaml";
@@ -32,13 +33,16 @@ fromOperation(usersIndex);
 fromOperation({ ...usersShow, route: { path: "/users/{user_id}", method: "GET" } });
 
 export async function checks(error: unknown) {
-  equal<Responses[200], Schemas["User"]>(true);
-  equal<Schemas["User"]["manager"], Schemas["User"] | null>(true);
+  equal<Responses[200], User>(true);
+  // A partial's type is the same one from the partial and through an operation.
+  equal<User["role"], UserSchemas["Role"]>(true);
+  equal<User["role"], "admin" | "member">(true);
+  equal<User["manager"], User | null>(true);
   equal<Query["roles"], ("admin" | "member")[] | undefined>(true);
 
   const res = await show({ path: { id: 2 } }, { signal: AbortSignal.timeout(1000) });
   equal<typeof res.status, 200 | 404>(true);
-  if (res.ok) equal<typeof res.data, Schemas["User"]>(true);
+  if (res.ok) equal<typeof res.data, User>(true);
   else equal<typeof res.data, Schemas["Error"]>(true);
   if (res.status === 404) equal<typeof res.data, Schemas["Error"]>(true);
   // @ts-expect-error A status the schema doesn't declare.
@@ -63,9 +67,9 @@ export async function checks(error: unknown) {
   // @ts-expect-error The body is required.
   await create();
 
-  equal<Awaited<ReturnType<typeof unwrap<typeof res>>>, Schemas["User"]>(true);
+  equal<Awaited<ReturnType<typeof unwrap<typeof res>>>, User>(true);
   const user = await unwrap(show({ path: { id: 2 } }));
-  equal<typeof user, Schemas["User"]>(true);
+  equal<typeof user, User>(true);
   if (show.isError(error)) {
     equal<typeof error, ApiError<404, Schemas["Error"]>>(true);
   }

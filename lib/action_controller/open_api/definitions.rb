@@ -18,8 +18,11 @@ module ActionController
         name = ref.is_a?(String) && ref[REF, 1]
         return unless name
 
-        decoded = name.gsub(/(?:%\h\h)+/) { |bytes| [bytes.delete("%")].pack("H*").force_encoding(Encoding::UTF_8) }
-        decoded.scrub.gsub("~1", "/").gsub("~0", "~")
+        percent_decode(name).gsub("~1", "/").gsub("~0", "~")
+      end
+
+      def percent_decode(string)
+        string.gsub(/(?:%\h\h)+/) { |bytes| [bytes.delete("%")].pack("H*").force_encoding(Encoding::UTF_8) }.scrub
       end
 
       # The definition that `ref` leads to, nil if it leads into one or elsewhere.

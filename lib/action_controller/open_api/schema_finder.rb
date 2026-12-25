@@ -4,14 +4,24 @@ module ActionController
       @warned = {}
 
       class << self
-        # `_show.schema.yaml` was once the name for `show.schema.yaml`. Each file is
-        # reported once per process, since development looks files up on every request.
+        # `_show.schema.yaml` was once the name for `show.schema.yaml`. Now it is a
+        # partial, which has a schema and no operation. Each file is reported once per
+        # process, since development looks files up on every request.
         def warn_underscored(path)
-          return if @warned[path.to_s]
+          return if @warned[path.to_s] || !operation?(path)
 
           @warned[path.to_s] = true
-          warn "[action_controller-open_api] Ignored #{path}: schema files have no leading underscore. " \
+          warn "[action_controller-open_api] Ignored #{path}: an operation's schema file has no leading underscore. " \
                "Rename it to #{path.basename.to_s.delete_prefix("_")}"
+        end
+
+        private
+
+        # A partial that can't be read is reported by the files that refer to it.
+        def operation?(path)
+          SchemaFile.operation?(SchemaFile.parse(path))
+        rescue InvalidSchemaFileError
+          false
         end
       end
 

@@ -1,0 +1,13 @@
+type: object
+required: [id, name, role, manager]
+properties:
+  id: { type: integer }
+  name: { type: string }
+  role: { $ref: "#/$defs/Role" }
+  nickname: { type: [string, "null"] }
+  manager:
+    anyOf:
+      - { $ref: "./_user.schema.yaml" }
+      - { type: "null" }
+$defs:
+  Role: { enum: [admin, member] }

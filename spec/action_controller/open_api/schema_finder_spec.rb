@@ -10,10 +10,10 @@ RSpec.describe ActionController::OpenApi::SchemaFinder do
     end
   end
 
-  def create_file(relative_path)
+  def create_file(relative_path, content = "{}")
     path = @tmpdir.join(relative_path)
     FileUtils.mkdir_p(path.dirname)
-    File.write(path, "{}")
+    File.write(path, content)
     path
   end
 
@@ -107,7 +107,7 @@ RSpec.describe ActionController::OpenApi::SchemaFinder do
 
   describe "a file with a leading underscore" do
     it "is ignored by #find, with a warning the first time" do
-      create_file("items/_show.schema.yaml")
+      create_file("items/_show.schema.yaml", "responses: {}")
       finder = described_class.new([@tmpdir])
 
       expect { expect(finder.find("items", "show")).to be_nil }
@@ -116,13 +116,22 @@ RSpec.describe ActionController::OpenApi::SchemaFinder do
     end
 
     it "is ignored by #find_all, with a warning" do
-      create_file("items/_show.schema.yaml")
+      create_file("items/_show.schema.yaml", "responses: {}")
       create_file("items/index.schema.yaml")
       finder = described_class.new([@tmpdir])
 
       results = nil
       expect { results = finder.find_all }.to output(/Rename it to show\.schema\.yaml/).to_stderr
       expect(results.map { |r| r[:action_name] }).to eq ["index"]
+    end
+
+    it "is ignored without a warning if it is a partial" do
+      create_file("items/_item.schema.yaml", "type: object")
+      create_file("items/_broken.schema.yaml", "a: [")
+      finder = described_class.new([@tmpdir])
+
+      expect { expect(finder.find("items", "item")).to be_nil }.not_to output.to_stderr
+      expect { expect(finder.find_all).to eq [] }.not_to output.to_stderr
     end
   end
 

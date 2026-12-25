@@ -9,25 +9,13 @@ responses:
     description: The user
     content:
       application/json:
-        schema: { $ref: "#/$defs/User" }
+        schema: { $ref: "./_user.schema.yaml" }
   404:
     description: No such user
     content:
       application/json:
         schema: { $ref: "#/$defs/Error" }
 $defs:
-  User:
-    type: object
-    required: [id, name, role, manager]
-    properties:
-      id: { type: integer }
-      name: { type: string }
-      role: { enum: [admin, member] }
-      nickname: { type: [string, "null"] }
-      manager:
-        anyOf:
-          - { $ref: "#/$defs/User" }
-          - { type: "null" }
   Error:
     type: object
     required: [message]

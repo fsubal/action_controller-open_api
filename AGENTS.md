@@ -20,6 +20,7 @@ lib/action_controller/open_api/
 ├── controller_methods.rb   # validate_by_openapi_schema! (around), validate_{request,response}_by_openapi_schema! (before / after)
 ├── schema_file.rb          # Schema file extensions and parsing (JSON / JSONC / YAML)
 ├── schema_finder.rb        # Discovers .schema.{json,jsonc,yaml,yml} in view paths
+├── partial_schemas.rb      # Turns the partials (_user.schema.yaml) an operation refers to into its $defs
 ├── schema_resolver.rb      # Parses and caches schema files
 ├── media_type.rb           # Matches a media type against an OpenAPI content object
 ├── applicable_schemas.rb   # Collects what $ref, allOf, anyOf and oneOf say about one value
@@ -74,6 +75,8 @@ app/views/items/
     show.json.jbuilder      # normal view
     show.schema.json        # OpenAPI operation object (without path/method)
 ```
+
+A file with a leading underscore (`_item.schema.yaml`) is a partial: a schema, which others refer to with `$ref: "./_item.schema.yaml"`. The gem and the content mapper must accept the same references; both test against `spec/fixtures/partial_schemas/`.
 
 The path and HTTP method are inferred from Rails routes, so schema files only contain the OpenAPI Operation Object (parameters, requestBody, responses, etc.).
 

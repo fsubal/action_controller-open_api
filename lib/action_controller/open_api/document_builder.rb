@@ -41,7 +41,7 @@ module ActionController
           route = inspector.find_route(entry[:controller_path], entry[:action_name])
           next unless route
 
-          schema = SchemaFile.parse(entry[:path])
+          schema = PartialSchemas.load(entry[:path], entry[:controller_path])
           next unless schema
 
           add_operation(paths, route, schema, entry)

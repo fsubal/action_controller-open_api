@@ -1,5 +1,6 @@
 // JSON Schema, as the gem validates with it, to the text of a TypeScript type. A keyword with no
 // counterpart in types (`minimum`, `pattern`, `if`) is ignored, which leaves the type wider.
+import { posix } from "node:path";
 import type { Path } from "./parse.ts";
 
 export type Json = { [key: string]: unknown };
@@ -19,6 +20,8 @@ export class Converter {
   readonly #sources = new Map<string, Definition>();
   /** The key of a definition as a form has it, by its own key. */
   readonly #forms = new Map<string, string>();
+  /** The partials referred to, by their path from this file, and the types taken from each. */
+  readonly #partials = new Map<string, Set<string>>();
   readonly #scope: Scope;
   readonly #report: (path: Path, message: string) => void;
 
@@ -30,6 +33,14 @@ export class Converter {
   /** The members of `Schemas`: every definition, under its key. */
   get definitions(): ReadonlyMap<string, string> {
     return this.#definitions;
+  }
+
+  /** The statements that import the types of the partials. */
+  get imports(): string[] {
+    return [...this.#partials].map(([from, names], index) => {
+      const members = [...names].map((name) => `${name} as ${name.replace("Schema", `Partial${index}`)}`);
+      return `import type { ${members.join(", ")} } from ${JSON.stringify(from)};`;
+    });
   }
 
   /**
@@ -77,6 +88,8 @@ export class Converter {
     if (Array.isArray(value)) return value.some((item) => this.#hasFile(item, scope, seen));
     if (!isObject(value)) return false;
     if (value.format === "binary") return true;
+    // What a partial has is not known here. Its type for forms is right in either case.
+    if (typeof value.$ref === "string" && partialIn(value.$ref)?.path !== undefined) return true;
     const key = typeof value.$ref === "string" ? scope.get(definitionName(value.$ref) ?? "") : undefined;
     if (key !== undefined && !seen.has(key)) {
       const source = this.#sources.get(key)!;
@@ -108,12 +121,24 @@ export class Converter {
   }
 
   #reference(ref: string, path: Path, scope: Scope, form: boolean): string {
+    const partial = partialIn(ref);
+    if (partial?.path !== undefined) return this.#partial(partial.path, form);
+    if (partial) {
+      this.#report(path, `Unsupported $ref "${ref}". ${partial.problem}`);
+      return "unknown";
+    }
     const name = definitionName(ref);
     const key = name === undefined ? undefined : scope.get(name);
-    if (name === undefined) this.#report(path, `Unsupported $ref "${ref}". action_controller-open_api resolves only "#/$defs/<name>".`);
+    if (name === undefined) this.#report(path, `Unsupported $ref "${ref}". action_controller-open_api resolves only "#/$defs/<name>" and partials, as in "./_user.schema.yaml".`);
     else if (key === undefined) this.#report(path, `"${name}" is not defined in $defs.`);
     else return `Schemas[${JSON.stringify(form ? this.#formKey(key) : key)}]`;
     return "unknown";
+  }
+
+  #partial(path: string, form: boolean): string {
+    const names = this.#partials.get(path) ?? new Set();
+    this.#partials.set(path, names.add(form ? "SchemaForm" : "Schema"));
+    return `Partial${[...this.#partials.keys()].indexOf(path)}${form ? "Form" : ""}`;
   }
 
   #ofType(type: unknown, schema: Json, path: Path, scope: Scope, form: boolean): string {
@@ -154,7 +179,23 @@ export class Converter {
 }
 
 /**
- * The `<name>` of `#/$defs/<name>`, the only reference the gem resolves. A reference is a URI, so
+ * The partial that a reference such as `./_user.schema.yaml` names, by its path from the file, or why
+ * the reference can't be used. Undefined for a reference to anything but a schema file. Whether the
+ * partial exists is for tsc to say, which notices when that changes.
+ */
+function partialIn(ref: string): { path: string; problem?: undefined } | { path?: undefined; problem: string } | undefined {
+  const [file = "", fragment] = ref.split(/#(.*)/s);
+  if (/^[a-z][a-z\d+.-]*:/i.test(file) || !/\.schema\.(?:jsonc?|ya?ml)$/.test(file)) return undefined;
+  if (fragment !== undefined) return { problem: "A partial can be referred to only as a whole." };
+  if (file.startsWith("/")) return { problem: "A partial's path is relative to the file that refers to it." };
+  const path = posix.normalize(file.replace(/(?:%[\da-f]{2})+/gi, decodeBytes));
+  if (!posix.basename(path).startsWith("_")) return { problem: "A partial's name has a leading underscore." };
+  if (path.endsWith(".json")) return { problem: "TypeScript can't read a partial in .schema.json. Rename it to .schema.jsonc." };
+  return { path: path.startsWith("../") ? path : `./${path}` };
+}
+
+/**
+ * The `<name>` of `#/$defs/<name>`, the only reference within a file that the gem resolves. A reference is a URI, so
  * `#/$defs/My%20User` is `My User`.
  */
 const definitionName = (ref: string): string | undefined => {

@@ -21,7 +21,7 @@ module ActionController
 
       def load(controller_path, action_name, view_paths)
         path = SchemaFinder.new(view_paths).find(controller_path, action_name)
-        path ? SchemaFile.parse(path) : nil
+        path ? PartialSchemas.load(path, controller_path) : nil
       end
     end
   end
