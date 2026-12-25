@@ -513,7 +513,7 @@ The TypeScript client can then [infer each endpoint's route](packages/content-ma
 
 ## Agent Skill
 
-[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
+[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, [agreeing on schemas first](skills/action-controller-open-api/references/contract-first.md) when the frontend is in another repository, configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
 
 ## Development
 

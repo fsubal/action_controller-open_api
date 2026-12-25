@@ -1,6 +1,6 @@
 ---
 name: action-controller-open-api
-description: Set up and use the action_controller-open_api gem and its TypeScript content mapper in a Rails project. Use when adding `action.schema.yaml` files beside views, validating requests or responses against them, importing them from TypeScript with `fromOperation`, sharing them with a frontend in another repository (API-only Rails), or when an editor, tsc, ESLint, a bundler or CI doesn't understand an imported `.schema.yaml`.
+description: Set up and use the action_controller-open_api gem and its TypeScript content mapper in a Rails project. Use when adding `action.schema.yaml` files beside views, validating requests or responses against them, importing them from TypeScript with `fromOperation`, sharing them with a frontend in another repository (API-only Rails), agreeing on schemas before either side is implemented (schema-driven, contract-first development, mocks from `examples`), or when an editor, tsc, ESLint, a bundler or CI doesn't understand an imported `.schema.yaml`.
 ---
 
 # action_controller-open_api in a Rails project
@@ -18,6 +18,7 @@ config/openapi_routes.json          # generated from the routes, committed
 |---|---|
 | Frontend inside the Rails repository (vite_ruby, jsbundling-rails) | [references/monolith.md](references/monolith.md) |
 | API-only Rails, frontend in another directory or repository | [references/api-only.md](references/api-only.md) |
+| Schemas agreed on first, then Rails and a separate frontend built in parallel | [references/contract-first.md](references/contract-first.md), after api-only.md |
 | An editor shows errors that `tsc` doesn't, or no types at all | [references/vscode.md](references/vscode.md) |
 
 The rest of this file applies to both setups. Look at the project first: `package.json` (bundler, TypeScript version, ESLint), `config/application.rb` (`api_only`), any existing `.vscode/`, and whether views already have schema files.
