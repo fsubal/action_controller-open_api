@@ -53,6 +53,8 @@ import usersShow from "@acme/api-schemas/app/views/users/show.schema.yaml";
 
 A Git submodule, or a script that copies the files at a pinned commit, works too and needs no registry. Put them under one directory (`api/app/views/…`, `api/config/…`) so the layout holds. A submodule brings the whole Rails repository, and every CI and hosting clone must fetch it.
 
+To give the frontend schemas that Rails doesn't implement yet, see [contract-first.md](contract-first.md).
+
 ## The client
 
 ```ts
