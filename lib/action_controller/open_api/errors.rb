@@ -2,12 +2,33 @@ module ActionController
   module OpenApi
     class Error < StandardError; end
 
-    class RequestValidationError < Error
+    # Keeps the rejected values apart from what is likely to be rendered.
+    module ValidationErrors
+      # What was wrong, without the rejected values or the schema.
       attr_reader :validation_errors
 
-      def initialize(validation_errors)
-        @validation_errors = validation_errors
-        super("Request validation failed: #{validation_errors.map { |e| e["error"] || e[:error] }.join(", ")}")
+      # json_schemer's own errors. They hold the rejected values, passwords
+      # included, and the whole schema, so never send them to a client.
+      attr_reader :unsafe_details
+
+      private
+
+      def assign_validation_errors(errors)
+        @validation_errors = errors.map { |e| e.except("details", :details) }
+        @unsafe_details = errors.filter_map { |e| e["details"] || e[:details] }
+      end
+
+      def validation_error_messages
+        validation_errors.map { |e| e["error"] || e[:error] }.join(", ")
+      end
+    end
+
+    class RequestValidationError < Error
+      include ValidationErrors
+
+      def initialize(errors)
+        assign_validation_errors(errors)
+        super("Request validation failed: #{validation_error_messages}")
       end
     end
 
@@ -26,11 +47,11 @@ module ActionController
     end
 
     class ResponseValidationError < Error
-      attr_reader :validation_errors
+      include ValidationErrors
 
-      def initialize(validation_errors)
-        @validation_errors = validation_errors
-        super("Response validation failed: #{validation_errors.map { |e| e["error"] || e[:error] }.join(", ")}")
+      def initialize(errors)
+        assign_validation_errors(errors)
+        super("Response validation failed: #{validation_error_messages}")
       end
     end
   end
