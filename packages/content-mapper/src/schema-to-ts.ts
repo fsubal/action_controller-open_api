@@ -24,12 +24,14 @@ export class Converter {
   readonly #partials = new Map<string, Set<string>>();
   readonly #scope: Scope;
   readonly #viewDepth: number;
+  readonly #inPartial: boolean;
   readonly #report: (path: Path, message: string) => void;
 
-  /** `viewDepth` is how many directories up from the file a partial may be. */
-  constructor(defs: unknown, report: (path: Path, message: string) => void, viewDepth = Infinity) {
+  /** `viewDepth` is how many directories up from the file a partial may be, and `inPartial` whether the file is one. */
+  constructor(defs: unknown, report: (path: Path, message: string) => void, viewDepth = Infinity, inPartial = false) {
     this.#report = report;
     this.#viewDepth = viewDepth;
+    this.#inPartial = inPartial;
     this.#scope = this.#define(defs, ["$defs"], new Map());
   }
 
@@ -104,6 +106,8 @@ export class Converter {
   #convert(schema: unknown, path: Path, scope: Scope, form: boolean): string {
     if (schema === false) return "never";
     if (!isObject(schema)) return "unknown";
+    // The gem moves a partial's definitions to the operation, where an `$id` would hide them.
+    if (this.#inPartial && typeof schema.$id === "string") this.#report([...path, "$id"], "A partial can have no $id. It is referred to by its path.");
     const each = (key: string) => (Array.isArray(schema[key]) ? (schema[key] as unknown[]).map((s, i) => this.#convert(s, [...path, key, i], scope, form)) : []);
 
     // Every keyword holds at once, so each gives one side of an intersection.

@@ -154,6 +154,25 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
     end
   end
 
+  describe "the partials of spec/fixtures/partial_schemas, which the content mapper reads too" do
+    contents = JSON.parse(File.read(File.expand_path("../../fixtures/partial_schemas/contents.json", __dir__)))
+    let(:referring) { operation({ "$ref" => "./_a.schema.json" }) }
+
+    contents["accepted"].each do |content|
+      it "accepts #{content}" do
+        write("users/_a.schema.json", content)
+        expect(load(referring)["$defs"]).to eq("users.a" => content)
+      end
+    end
+
+    contents["rejected"].each do |content|
+      it "rejects #{content}" do
+        write("users/_a.schema.json", content)
+        expect { load(referring) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError)
+      end
+    end
+  end
+
   describe "the references of spec/fixtures/partial_schemas, which the content mapper reads too" do
     refs = JSON.parse(File.read(File.expand_path("../../fixtures/partial_schemas/refs.json", __dir__)))
 

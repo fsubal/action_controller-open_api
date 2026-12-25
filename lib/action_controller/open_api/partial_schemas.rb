@@ -70,11 +70,20 @@ module ActionController
       def rewrite(schema, source)
         case schema
         when Hash
+          refuse_id(schema, source)
           rewritten = schema.to_h { |key, child| [key, rewrite_member(key, child, source)] }
           map_renamed(schema, rewritten, source)
         when Array then schema.map { |child| rewrite(child, source) }
         else schema
         end
+      end
+
+      # References inside a schema with an `$id` start from that schema, not from the
+      # operation, where the partial's definitions go.
+      def refuse_id(schema, source)
+        return if source.path == @path || !schema["$id"].is_a?(String)
+
+        raise InvalidSchemaFileError.new(source.path, "$id #{schema["$id"].inspect}: a partial can have no $id, as it is referred to by its path")
       end
 
       def rewrite_member(key, child, source)

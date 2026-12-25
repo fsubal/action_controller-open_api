@@ -157,6 +157,7 @@ responses:
 - Write the path with its extension, such as `../users/_user.schema.yaml` from another directory. The two files may be in different formats.
 - A partial is referred to as a whole: `./_user.schema.yaml#/$defs/Role` is an error. Give `Role` a partial of its own instead.
 - `#/$defs/...` in a partial means the partial's own `$defs`. Partials may refer to each other, and to themselves.
+- A partial can have no `$id`. It is referred to by its path.
 - The file must be in the same view path (such as `app/views`) as the operation.
 - In the generated document, the partial is the component `users.user`, and its `Role` is `users.user.Role`. Where a `discriminator` chooses between partials, give it a `mapping`.
 - The gem doesn't connect a partial's schema to its view. `json.partial! "users/user"` needs a `$ref` of its own in the schema file.

@@ -99,7 +99,7 @@ export function emitPartial(file: SchemaFile, viewDepth = Infinity): Result {
   }
 
   const { $defs, ...own } = isObject(partial) ? partial : {};
-  const converter = new Converter($defs, report, viewDepth);
+  const converter = new Converter($defs, report, viewDepth, true);
   const schema = isObject(partial) ? own : partial;
   const type = converter.type(schema, []);
   const form = converter.type(schema, [], true);

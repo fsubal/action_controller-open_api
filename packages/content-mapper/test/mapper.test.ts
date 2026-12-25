@@ -155,6 +155,14 @@ $defs:
   assert.doesNotMatch(javascript(code), /import|Partial/);
 });
 
+test("the partials that the gem accepts and rejects", () => {
+  const contents = JSON.parse(readFileSync(new URL("../../../spec/fixtures/partial_schemas/contents.json", import.meta.url), "utf8")) as { accepted: unknown[]; rejected: unknown[] };
+  const found = (content: unknown) => problems(JSON.stringify(content), "/srv/app/views/users/_a.schema.jsonc");
+  for (const content of contents.accepted) assert.deepEqual(found(content), [], JSON.stringify(content));
+  for (const content of contents.rejected) assert.equal(found(content).length, 1, JSON.stringify(content));
+  assert.deepEqual(found(contents.rejected[0]), [['"urn:example:user"', "A partial can have no $id. It is referred to by its path."]]);
+});
+
 test("a partial is a module of types", () => {
   const partial = (source: string) => mapper.transform(source, "/app/_user.schema.yaml") as Result;
   const plain = partial(`type: object\nproperties: { role: { $ref: "#/$defs/Role" } }\n$defs: { Role: { enum: [a] } }`);
