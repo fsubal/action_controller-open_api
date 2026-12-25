@@ -69,7 +69,8 @@ export class ExamplesWriter {
 
   /** tsc reports a missing or an unknown property at a name. */
   #member(name: string, value: unknown, path: Path): void {
-    this.#mapped(JSON.stringify(name), path);
+    // Written plainly, `__proto__` would set the object's prototype.
+    this.#mapped(name === "__proto__" ? '["__proto__"]' : JSON.stringify(name), path);
     this.code += ": ";
     this.#value(value, path);
     this.code += ", ";

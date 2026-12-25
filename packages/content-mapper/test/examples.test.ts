@@ -38,6 +38,13 @@ test("of two JSON contents that name an example alike, the first one's is kept",
   assert.deepEqual(await examplesIn(source), { body: {}, responses: { 200: { default: 1, b: 3 } } });
 });
 
+test("__proto__ is a name like any other", async () => {
+  for (const [path, media] of [["/app/a.schema.yaml", `{ examples: { __proto__: { value: { __proto__: { id: 1 }, name: a } } } }`], ["/app/a.schema.jsonc", `{ "examples": { "__proto__": { "value": { "__proto__": { "id": 1 }, "name": "a" } } } }`]] as const) {
+    const examples = await examplesIn(`{ "responses": { "200": { "content": { "application/json": ${media} } } } }`, path);
+    assert.equal(JSON.stringify(examples), '{"body":{},"responses":{"200":{"__proto__":{"__proto__":{"id":1},"name":"a"}}}}', path);
+  }
+});
+
 test("a file in a form's example is a string", () => {
   const { code } = transform(`requestBody: { content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } }, example: { file: a } } } }`);
   assert.match(code, /Body = \{ file\?: Blob \};/);
