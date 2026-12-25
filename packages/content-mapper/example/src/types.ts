@@ -1,9 +1,9 @@
 // The types of the client, checked by tsc alone: each `@ts-expect-error` fails if its line is valid.
 import { ApiError, createClient, unwrap } from "action-controller-open-api/client";
-import type { Schema as User, Schemas as UserSchemas } from "../app/views/users/_user.schema.yaml";
+import { examples as users, type Schema as User, type Schemas as UserSchemas } from "../app/views/users/_user.schema.yaml";
 import usersCreate from "../app/views/users/create.schema.jsonc";
 import usersIndex, { type Query } from "../app/views/users/index.schema.yml";
-import usersShow, { type Responses, type Schemas } from "../app/views/users/show.schema.yaml";
+import usersShow, { examples, type Responses, type Schemas } from "../app/views/users/show.schema.yaml";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const equal = <A, B>(_: Equal<A, B>): void => {};
@@ -31,6 +31,13 @@ usersShow.route.path satisfies "/users/{id}";
 fromOperation(usersIndex);
 // @ts-expect-error A route whose parameter the schema doesn't have, as after a rename.
 fromOperation({ ...usersShow, route: { path: "/users/{user_id}", method: "GET" } });
+
+// An example has the type of its schema.
+equal<(typeof examples.responses)[200]["admin"], User>(true);
+equal<(typeof examples.responses)[404]["default"], Schemas["Error"]>(true);
+equal<(typeof users)[0], User>(true);
+// @ts-expect-error An example the file doesn't have.
+examples.responses[200].guest;
 
 export async function checks(error: unknown) {
   equal<Responses[200], User>(true);

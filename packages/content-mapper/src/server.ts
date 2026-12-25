@@ -1,10 +1,12 @@
 // The process tsc starts. It is the kit's (`kit/server.ts`) but for `openProject`, which tells tsc
 // about the routes file, so that an editor or `--watch` transforms the schema files again when it
-// changes. The kit has no place for that, and stays as it was copied: carry its changes over here.
+// changes, and for the mappings of a module, which place a type error in an example. The kit has no
+// place for either, and stays as it was copied: carry its changes over here.
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import type { Diagnostic, Result } from "./kit/define.ts";
+import type { MappedResult } from "./emit.ts";
+import type { Diagnostic } from "./kit/define.ts";
 import { claims, javascript, mapper } from "./kit/run.ts";
 import { serve } from "./kit/rpc.ts";
 import { routesFiles } from "./routes.ts";
@@ -30,7 +32,7 @@ serve({
   },
   async transform(params) {
     const { fileName, content } = params as { fileName: string; content: string };
-    let result: Result;
+    let result: MappedResult;
     try {
       result = await mapper.transform(content, fileName);
     } catch (error) {
@@ -47,6 +49,7 @@ serve({
     return {
       extension: ".ts",
       text: result.code,
+      mappings: mappings(content, result),
       diagnostics: diagnostics.map((d) => ({ messageText: d.message, code: d.code ?? 1, ...range(content, d.start, d.length) })),
     };
   },
@@ -62,6 +65,15 @@ function range(content: string, start: number, length: number): { start: number;
   if (!utf8) return { start: from, length: to - from };
   const bytes = (text: string) => Buffer.byteLength(text, "utf8");
   return { start: bytes(content.slice(0, from)), length: bytes(content.slice(from, to)) };
+}
+
+/** The mappings in the encoding `initialize` chose. */
+function mappings(content: string, { code, mappings = [] }: MappedResult) {
+  return mappings.map(([start, length, originalStart, originalLength, ...rest]) => {
+    const virtual = range(code, start, length);
+    const original = range(content, originalStart, originalLength);
+    return [virtual.start, virtual.length, original.start, original.length, ...rest];
+  });
 }
 
 type CompilerOptions = { tsBuildInfoFile?: string; outDir?: string; rootDir?: string };

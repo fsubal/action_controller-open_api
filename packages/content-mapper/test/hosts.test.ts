@@ -29,6 +29,8 @@ function builds(build: [string, string[]], program: string) {
   assert.equal(built.status, 0, built.output);
   const ran = run("node", [program]);
   assert.equal(ran.stdout, expected, ran.output);
+  // No program imports the examples, so none may have them.
+  assert.doesNotMatch(readFileSync(`${example}${program}`, "utf8"), /Example Alice/);
 }
 
 test("tsc types the import", () => {

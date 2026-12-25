@@ -125,6 +125,7 @@ There is an entry for each other host too: `/esbuild` (also for `Bun.build`), `/
 
 - Types: `PathParams`, `Query`, `HeaderParams`, `Body`, `Responses` (by status) and `Schemas` (the file's `$defs`)
 - By default: the names of the parameters, the body's content type and how to read each response. The schema itself stays out of your bundle.
+- `examples`: the examples of the body and the responses, [for your tests](#examples-in-tests). A production build drops them where nothing imports them.
 
 Schemas are read as the gem reads them:
 
@@ -139,6 +140,45 @@ Schemas are read as the gem reads them:
 
 Queries and forms are written the way Rails reads them: `ids[]=1&ids[]=2`, `filter[name]=a`.
 
+## Examples in tests
+
+The examples you write for the documentation are values you can import, with the types of their schemas:
+
+```yaml
+# app/views/users/show.schema.yaml
+responses:
+  200:
+    content:
+      application/json:
+        schema: { $ref: "./_user.schema.yaml" }
+        examples:
+          admin: { value: { id: 1, name: Alice, role: admin } }
+  404:
+    content:
+      application/json:
+        schema: { $ref: "#/$defs/Error" }
+        example: { message: Not found }
+```
+
+```ts
+import usersShow, { examples } from "../views/users/show.schema.yaml";
+
+const { fromOperation } = createClient({
+  baseUrl: "http://test",
+  fetch: async () => Response.json(examples.responses[200].admin),
+});
+const res = await fromOperation(usersShow)({ path: { id: 1 } });
+
+render(<UserCard user={examples.responses[200].admin} />);
+```
+
+- `examples.responses[<status>].<name>` has those of a response, and `examples.body.<name>` those of the request body.
+- An `example` is named `default`. Where the content has neither `examples` nor `example`, the list in its schema's own `examples` is taken, by index: `examples.responses[200][0]`.
+- A partial's `examples` are a list, as in the schema: `import { examples } from "../views/users/_user.schema.yaml"`, then `examples[0]`. A file that refers to the partial, or to a definition in `$defs`, doesn't take over its examples.
+- An example that doesn't fit its schema's type is an error from `tsc`, where the example is written. So is a property the schema doesn't name, though the gem's validation allows one. What types can't tell, such as a `minimum`, isn't checked.
+- An example has its schema's type, not that of its own value: an optional property may be `undefined`, even where the example has it.
+- Only JSON responses have examples, and only the body's content type that the client sends. A file in a form's example is a string. Those of parameters, and an `externalValue`, are left out.
+
 ## Partials
 
 A schema file with a leading underscore is a [partial](https://github.com/fsubal/action_controller-open_api#share-schemas-between-files), a schema that others refer to with `$ref: "./_user.schema.yaml"`. It needs version 0.2.0 or later of both the gem and the npm package. You can import its type too:
@@ -147,7 +187,7 @@ A schema file with a leading underscore is a [partial](https://github.com/fsubal
 import type { Schema as User } from "../views/users/_user.schema.yaml";
 ```
 
-- It exports types alone: `Schema`, `SchemaForm` (the same schema in a multipart form, where a file is a `Blob`) and `Schemas` (its `$defs`).
+- It exports types: `Schema`, `SchemaForm` (the same schema in a multipart form, where a file is a `Blob`) and `Schemas` (its `$defs`). Its one value is [`examples`](#examples-in-tests), where it has any.
 - It must be a `.schema.yaml`, `.schema.yml` or `.schema.jsonc`, though the gem also reads `.schema.json`.
 - An operation's module refers to it with an `import type`, so an editor and `tsc --watch` follow its changes, and nothing of it is in your bundle.
 - It must be in the same `app/views` as the file that refers to it. In any other view path only the gem checks this.
@@ -166,4 +206,4 @@ npm ci && npm ci --prefix example
 npm test
 ```
 
-`src/kit/`, and the tests of it, come from [content-mapper-starter](https://github.com/colinhacks/content-mapper-starter) at `afda846`, under its [MIT license](./LICENSE). The kit is unchanged, so a newer one can be copied over it; `src/server.ts` repeats its `server.ts` with an `openProject` of its own, and needs the same changes. `src/vite.ts` and `src/webpack.ts` wrap the kit's, to name the routes file as a dependency. `spec/fixtures/schema_files` in the repository's root is read by the gem's specs and by this package's tests, which keeps the two readings the same.
+`src/kit/`, and the tests of it, come from [content-mapper-starter](https://github.com/colinhacks/content-mapper-starter) at `afda846`, under its [MIT license](./LICENSE). The kit is unchanged, so a newer one can be copied over it; `src/server.ts` repeats its `server.ts` with an `openProject` and mappings of its own, and needs the same changes. `src/vite.ts` and `src/webpack.ts` wrap the kit's, to name the routes file as a dependency. `spec/fixtures/schema_files` in the repository's root is read by the gem's specs and by this package's tests, which keeps the two readings the same.
