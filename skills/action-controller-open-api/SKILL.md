@@ -68,6 +68,7 @@ $defs:
 - Name an array in the query `ids`, not `ids[]`, and send it as `ids[]=1&ids[]=2`. The client and the generated document add the brackets.
 - **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
 - `$ref` reaches `#/$defs/<name>` in the same file, and partials. **To share a schema between files, make it a partial** (version 0.2.0 or later of both the gem and the npm package): `app/views/users/_user.schema.yaml` holds the schema itself, with `$defs` of its own if needed, and others refer to it by relative path with the extension, `$ref: "./_user.schema.yaml"` or `"../users/_user.schema.yaml"`. No `#/…` may follow the path. In TypeScript, `import type { Schema as User } from "../views/users/_user.schema.yaml"` gives its type.
+- **Write `examples` for the frontend's tests**, beside `schema` under a media type: `examples: { admin: { value: {…} } }`. TypeScript imports them, typed: `import usersShow, { examples } from "….schema.yaml"`, then `examples.responses[200].admin` or `examples.body.<name>`. A lone `example` is named `default`. This needs a version of the npm package after 0.2.0.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans as values, and plain strings as keys.
 - **Write `required: true` in `requestBody`** where the action needs a body. Without it, a request with no body at all passes, and `body` is optional in TypeScript.
 
@@ -207,6 +208,7 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | `TS18075: The content mapper package … could not be resolved` | `node_modules` isn't installed where the tsconfig is |
 | `Cannot find module '….schema.yaml'` | The tsconfig in effect lacks `contentMappers`, or an older TypeScript is running |
 | `Cannot find module './_….schema.yaml'`, in a schema file | Its `$ref` names a partial that doesn't exist |
+| `TS2322`, `TS2353` or `TS2741` in a schema file | An example there doesn't fit its schema: fix the one that is wrong |
 | `Could not read the schema file …: $ref …` | The gem can't use a reference to a partial; the message says why |
 | `… has no default export` | The schema file has an error: open it, or run `tsc`. In an editor, also see [vscode.md](references/vscode.md) |
 | `… is not a module`, only in the editor | The mapper couldn't start; see [vscode.md](references/vscode.md) |

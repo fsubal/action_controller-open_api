@@ -9,5 +9,7 @@ properties:
     anyOf:
       - { $ref: "./_user.schema.yaml" }
       - { type: "null" }
+examples:
+  - { id: 1, name: Example Alice, role: admin, manager: null }
 $defs:
   Role: { enum: [admin, member] }

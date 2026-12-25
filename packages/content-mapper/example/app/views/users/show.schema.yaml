@@ -10,11 +10,18 @@ responses:
     content:
       application/json:
         schema: { $ref: "./_user.schema.yaml" }
+        examples:
+          admin:
+            summary: An administrator
+            value: { id: 1, name: Example Alice, role: admin, manager: null }
+          member:
+            value: { id: 2, name: Example Bob, role: member, manager: { id: 1, name: Example Alice, role: admin, manager: null } }
   404:
     description: No such user
     content:
       application/json:
         schema: { $ref: "#/$defs/Error" }
+        example: { message: Not found }
 $defs:
   Error:
     type: object
