@@ -286,8 +286,8 @@ end
 
 All exceptions raised by the gem inherit from `ActionController::OpenApi::Error` (a subclass of `StandardError`):
 
-- `ActionController::OpenApi::RequestValidationError` — invalid parameters or request body (exposes `#validation_errors`)
-- `ActionController::OpenApi::ResponseValidationError` — response body does not match the schema, or its status/media type is undeclared (exposes `#validation_errors`)
+- `ActionController::OpenApi::RequestValidationError` — invalid parameters or request body (exposes `#validation_errors` and `#unsafe_details`)
+- `ActionController::OpenApi::ResponseValidationError` — response body does not match the schema, or its status/media type is undeclared (exposes `#validation_errors` and `#unsafe_details`)
 - `ActionController::OpenApi::MissingSchemaError` — `openapi_body_params` or `openapi_query_params` was called for an action without a schema file
 - `ActionController::OpenApi::InvalidSchemaFileError` — a schema file could not be parsed (the message names the file)
 
@@ -306,7 +306,7 @@ class ApplicationController < ActionController::Base
 end
 ```
 
-> **Security note:** Do **not** render `e.validation_errors` directly. Alongside the `"error"` message, each entry contains a `"details"` hash that may include rejected input values (such as passwords or private fields) and the entire schema. For response validation errors, log the details on the server and return a generic error message to clients.
+> **Security note:** Do **not** render `e.unsafe_details`. It holds the raw errors of `json_schemer`, with the rejected values (such as passwords or private fields) and the entire schema, so take care when logging it too. `e.validation_errors` has neither, though the message for malformed JSON may quote a fragment of the body. For response validation errors, log the details on the server and return a generic error message to clients.
 
 More behaviors to keep in mind:
 

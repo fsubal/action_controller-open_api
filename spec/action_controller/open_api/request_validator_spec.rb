@@ -104,6 +104,27 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
   end
 
   describe "request body validation" do
+    it "keeps the rejected values and the schema out of validation_errors" do
+      schema = {
+        "requestBody" => {
+          "content" => {
+            "application/json" => { "schema" => { "type" => "object", "required" => ["email"] } }
+          }
+        }
+      }
+      request = mock_request(body: '{"password": "hunter2"}')
+
+      expect { described_class.new(schema).validate!(request) }.to raise_error(
+        ActionController::OpenApi::RequestValidationError
+      ) do |error|
+        json = JSON.generate(error.validation_errors)
+        expect(json).to include("missing required properties: email")
+        expect(json).not_to include("hunter2")
+        expect(json).not_to include("root_schema")
+        expect(error.unsafe_details.first["data"]).to eq("password" => "hunter2")
+      end
+    end
+
     describe "a request without a body" do
       def validate(required:, **request)
         body = { "content" => { "application/json" => { "schema" => { "type" => "object", "required" => ["name"] } } } }

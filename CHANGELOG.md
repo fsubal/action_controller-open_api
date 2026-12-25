@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** The entries of `validation_errors` no longer have `"details"`, which held the rejected values and the entire schema, so rendering them doesn't leak those. Read `unsafe_details` of the exception instead of `error["details"]`
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
