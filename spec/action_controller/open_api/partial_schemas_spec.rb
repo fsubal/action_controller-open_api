@@ -38,10 +38,10 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
 
     loaded = load(operation({ "type" => "array", "items" => { "$ref" => "./_user.schema.yaml" } }))
 
-    expect(schema_of(loaded)).to eq("type" => "array", "items" => { "$ref" => "#/$defs/users.user" })
+    expect(schema_of(loaded)).to eq("type" => "array", "items" => { "$ref" => "#/$defs/users_user" })
     expect(loaded["$defs"]).to eq(
-      "users.user" => { "type" => "object", "properties" => { "role" => { "$ref" => "#/$defs/users.user.Role" } } },
-      "users.user.Role" => { "enum" => ["admin"] }
+      "users_user" => { "type" => "object", "properties" => { "role" => { "$ref" => "#/$defs/users_user_Role" } } },
+      "users_user_Role" => { "enum" => ["admin"] }
     )
   end
 
@@ -58,9 +58,9 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
     loaded = load(operation({ "$ref" => "#/$defs/A" }, '$defs': { "A" => { "$ref" => "_user.schema.json" } }))
 
     expect(loaded["$defs"]).to eq(
-      "A" => { "$ref" => "#/$defs/users.user" },
-      "users.user" => { "properties" => { "posts" => { "items" => { "$ref" => "#/$defs/admin.posts.post" } } } },
-      "admin.posts.post" => { "properties" => { "author" => { "$ref" => "#/$defs/users.user" } } }
+      "A" => { "$ref" => "#/$defs/users_user" },
+      "users_user" => { "properties" => { "posts" => { "items" => { "$ref" => "#/$defs/admin_posts_post" } } } },
+      "admin_posts_post" => { "properties" => { "author" => { "$ref" => "#/$defs/users_user" } } }
     )
   end
 
@@ -73,12 +73,12 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
   it "takes no name that is in use, even in the $defs of a schema" do
     write("users/_user.schema.json", { "type" => "string" })
     write("users/_user.schema.yaml", "type: integer")
-    own = { "users.user" => { "type" => "null" } }
+    own = { "users_user" => { "type" => "null" } }
 
-    loaded = load(operation({ "$defs" => own, "anyOf" => [{ "$ref" => "#/$defs/users.user" }, { "$ref" => "./_user.schema.json" }, { "$ref" => "./_user.schema.yaml" }] }))
+    loaded = load(operation({ "$defs" => own, "anyOf" => [{ "$ref" => "#/$defs/users_user" }, { "$ref" => "./_user.schema.json" }, { "$ref" => "./_user.schema.yaml" }] }))
 
-    expect(schema_of(loaded)["anyOf"].map { |s| s["$ref"] }).to eq %w[#/$defs/users.user #/$defs/users.user2 #/$defs/users.user3]
-    expect(loaded["$defs"]).to eq("users.user2" => { "type" => "string" }, "users.user3" => { "type" => "integer" })
+    expect(schema_of(loaded)["anyOf"].map { |s| s["$ref"] }).to eq %w[#/$defs/users_user #/$defs/users_user2 #/$defs/users_user3]
+    expect(loaded["$defs"]).to eq("users_user2" => { "type" => "string" }, "users_user3" => { "type" => "integer" })
   end
 
   it "leaves literals and references outside of schemas" do
@@ -100,8 +100,8 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
 
     loaded = load(operation({ "$ref" => "../pets/_pet.schema.json" }))
 
-    expect(loaded["$defs"]["pets.pet"]["discriminator"]["mapping"]).to eq(
-      "cat" => "#/$defs/pets.cat", "fox" => "pets.pet.Fox", "Dog" => "#/$defs/pets.pet.Dog"
+    expect(loaded["$defs"]["pets_pet"]["discriminator"]["mapping"]).to eq(
+      "cat" => "#/$defs/pets_cat", "fox" => "pets_pet_Fox", "Dog" => "#/$defs/pets_pet_Dog"
     )
   end
 
@@ -122,7 +122,7 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
     write("users/_my user.schema.json", { "type" => "integer" })
     loaded = load(operation({ "$ref" => "./_my%20user.schema.json" }))
 
-    expect(loaded["$defs"].keys).to eq ["users.my user"]
+    expect(loaded["$defs"].keys).to eq ["users_my user"]
     expect(ActionController::OpenApi::Definitions.referred_by(schema_of(loaded)["$ref"], loaded["$defs"])).to eq("type" => "integer")
   end
 
@@ -161,7 +161,7 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
     contents["accepted"].each do |content|
       it "accepts #{content}" do
         write("users/_a.schema.json", content)
-        expect(load(referring)["$defs"]).to eq("users.a" => content)
+        expect(load(referring)["$defs"]).to eq("users_a" => content)
       end
     end
 

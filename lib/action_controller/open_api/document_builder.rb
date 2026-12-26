@@ -10,6 +10,7 @@ module ActionController
         @security_schemes = security_schemes || {}
         @controllers = controllers
         @components = ComponentSchemas.new
+        @operation_ids = []
         @paths = paths || build_paths
       end
 
@@ -72,7 +73,17 @@ module ActionController
         operation = schema.except("$defs")
         operation["parameters"] = operation["parameters"].map { |p| document_parameter(p, defs) } if operation["parameters"]
         operation = @components.rewrite(operation, defs, action)
-        { "operationId" => "#{controller_path}##{action_name}" }.merge(operation)
+        default_names(controller_path, action_name).merge(operation)
+      end
+
+      # What code generators name methods and classes after. They make `apiV1ItemsShow` of
+      # `api_v1_items_show`, but not of `api/v1/items#show` or `api.v1.items.show`.
+      def default_names(controller_path, action_name)
+        id = "#{controller_path.tr("/", "_")}_#{action_name}"
+        # `admin/items` and `admin_items` have the same one.
+        id = [id].chain((2..).lazy.map { |n| "#{id}#{n}" }).find { |candidate| !@operation_ids.include?(candidate) }
+        @operation_ids << id
+        { "operationId" => id, "tags" => [controller_path] }
       end
 
       # Rails reads an array from `ids[]=1&ids[]=2`, which OpenAPI can only say by the

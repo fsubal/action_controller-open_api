@@ -11,9 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `action_controller_openapi:export` writes the schema files, their routes and the document to one directory, for a frontend in another repository. `NPM_PACKAGE_NAME` and `NPM_PACKAGE_VERSION` make it an npm package
 - `config.document` defines several documents by their controllers, such as a public and a private API's. A mount of `DocumentPage::Engine` takes one with `defaults: { document: :public }`, and `precompile` and `export` with `DOCUMENT=public`
+- The generated document tags each operation with its controller path, unless its schema file has `tags`. Redoc groups its menu by them, and code generators their classes
 
 ### Changed
 
+- **Breaking:** An operation's default `operationId` is `api_v1_items_show` instead of `api/v1/items#show`, from which code generators made names like `apiV1Itemsshow`. To keep an old one, write `operationId` in the schema file
+- **Breaking:** For the same reason, the generated document names the component of a partial `users_user` instead of `users.user`, its `Role` `users_user_Role`, and a definition that differs between files `items_show_User` instead of `items.show.User`
 - **Breaking:** The entries of `validation_errors` no longer have `"details"`, which held the rejected values and the entire schema, so rendering them doesn't leak those. Read `unsafe_details` of the exception instead of `error["details"]`
 
 ## [0.2.0] - 2026-12-25
