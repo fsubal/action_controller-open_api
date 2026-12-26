@@ -69,11 +69,11 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       doc = described_class.new(view_paths: [@tmpdir]).as_json
 
       expect(doc["components"]["schemas"]).to eq(
-        "items.item" => { "properties" => { "size" => { "$ref" => "#/components/schemas/items.item.Size" } } },
-        "items.item.Size" => { "type" => "integer" }
+        "items_item" => { "properties" => { "size" => { "$ref" => "#/components/schemas/items_item_Size" } } },
+        "items_item_Size" => { "type" => "integer" }
       )
       schemas = doc["paths"].values.map { |path| path.dig("get", "responses", "200", "content", "application/json", "schema") }
-      expect(schemas).to eq [{ "$ref" => "#/components/schemas/items.item" }] * 2
+      expect(schemas).to eq [{ "$ref" => "#/components/schemas/items_item" }] * 2
     end
 
     it "maps schema files to OpenAPI paths" do
@@ -99,7 +99,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       doc = builder.as_json
 
       expect(doc["paths"]["/items"]).to be_a Hash
-      expect(doc["paths"]["/items"]["get"]["operationId"]).to eq "items#index"
+      expect(doc["paths"]["/items"]["get"]["operationId"]).to eq "items_index"
       expect(doc["paths"]["/items"]["get"]["summary"]).to eq "List items"
       expect(doc["paths"]["/items"]["get"]["responses"]).to eq schema["responses"]
     end
@@ -130,7 +130,41 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       builder = described_class.new(view_paths: [@tmpdir])
       doc = builder.as_json
 
-      expect(doc["paths"]["/items/{id}"]["get"]["operationId"]).to eq "items#show"
+      expect(doc["paths"]["/items/{id}"]["get"]["operationId"]).to eq "items_show"
+    end
+
+    it "names an operation after its namespace too, and tags it with its controller" do
+      create_schema("api/v1/items/show.schema.json", '{"summary": "Show item"}')
+      with_rails_routes { get "/items/:id", to: "api/v1/items#show" }
+
+      operation = described_class.new(view_paths: [@tmpdir]).as_json["paths"]["/items/{id}"]["get"]
+      expect(operation).to include("operationId" => "api_v1_items_show", "tags" => ["api/v1/items"])
+    end
+
+    it "gives two controllers whose names differ only by a slash an operationId each" do
+      create_schema("admin/items/show.schema.json", '{"summary": "a"}')
+      create_schema("admin_items/show.schema.json", '{"summary": "b"}')
+      with_rails_routes do
+        get "/a", to: "admin/items#show"
+        get "/b", to: "admin_items#show"
+      end
+
+      paths = described_class.new(view_paths: [@tmpdir]).as_json["paths"]
+      expect(paths.values.map { |path| path["get"]["operationId"] }).to contain_exactly("admin_items_show", "admin_items_show2")
+    end
+
+    it "keeps an operationId of a schema file for it, whichever file comes first" do
+      create_schema("a_items/show.schema.json", '{"operationId": "items_show"}')
+      create_schema("items/show.schema.json", '{"summary": "default"}')
+      create_schema("a/show.schema.json", '{"summary": "default"}')
+      create_schema("z/show.schema.json", '{"operationId": "a_show"}')
+      with_rails_routes do
+        %w[a_items items a z].each { |name| get "/#{name}", to: "#{name}#show" }
+      end
+
+      paths = described_class.new(view_paths: [@tmpdir]).as_json["paths"]
+      expect(paths.transform_values { |path| path["get"]["operationId"] })
+        .to eq("/a_items" => "items_show", "/items" => "items_show2", "/a" => "a_show2", "/z" => "a_show")
     end
 
     it "includes multiple operations on the same path" do
@@ -145,8 +179,8 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       doc = builder.as_json
 
       path = doc["paths"]["/items/{id}"]
-      expect(path["get"]["operationId"]).to eq "items#show"
-      expect(path["patch"]["operationId"]).to eq "items#update"
+      expect(path["get"]["operationId"]).to eq "items_show"
+      expect(path["patch"]["operationId"]).to eq "items_update"
     end
 
     it "skips schemas without matching routes" do
@@ -295,9 +329,9 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
 
         doc = build("a" => a, "b" => b, "c" => a)
 
-        expect(doc["components"]["schemas"]).to eq({ "Item" => item_def, "items.b.Item" => { "type" => "string" } })
+        expect(doc["components"]["schemas"]).to eq({ "Item" => item_def, "items_b_Item" => { "type" => "string" } })
         expect(%w[a b c].map { |action| response_ref(doc, action) })
-          .to eq ["#/components/schemas/Item", "#/components/schemas/items.b.Item", "#/components/schemas/Item"]
+          .to eq ["#/components/schemas/Item", "#/components/schemas/items_b_Item", "#/components/schemas/Item"]
       end
 
       it "points a discriminator to renamed components, by name or without a mapping" do
@@ -312,8 +346,8 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         doc = build("a" => file.call("object", {}), "b" => file.call("string", "mapping" => { "cat" => "Cat" }), "c" => file.call("array", {}))
 
         expect(mapping.call(doc, "a")).to be_nil
-        expect(mapping.call(doc, "b")).to eq({ "cat" => "#/components/schemas/items.b.Cat" })
-        expect(mapping.call(doc, "c")).to eq({ "Cat" => "#/components/schemas/items.c.Cat" })
+        expect(mapping.call(doc, "b")).to eq({ "cat" => "#/components/schemas/items_b_Cat" })
+        expect(mapping.call(doc, "c")).to eq({ "Cat" => "#/components/schemas/items_c_Cat" })
       end
 
       it "tells definitions apart by what they refer to" do
@@ -333,8 +367,8 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         own = ref("Item").merge("$defs" => { "Item" => { "type" => "integer" } })
         doc = build("a" => { "$defs" => { "Item" => item_def }, "responses" => { "200" => content(own) } })
 
-        expect(response_ref(doc, "a")).to eq "#/components/schemas/items.a.Item"
-        expect(doc["components"]["schemas"]["items.a.Item"]).to eq({ "type" => "integer" })
+        expect(response_ref(doc, "a")).to eq "#/components/schemas/items_a_Item"
+        expect(doc["components"]["schemas"]["items_a_Item"]).to eq({ "type" => "integer" })
         expect(JSON.generate(doc)).not_to include("$defs")
       end
 
@@ -370,7 +404,7 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
     end
 
     it "keeps every field of the operation" do
-      schema = { "operationId" => "getItem", "deprecated" => true, "security" => [], "externalDocs" => { "url" => "https://example.com" }, "x-owner" => "me" }
+      schema = { "operationId" => "getItem", "tags" => [], "deprecated" => true, "security" => [], "externalDocs" => { "url" => "https://example.com" }, "x-owner" => "me" }
       create_schema("items/show.schema.json", JSON.generate(schema))
       with_rails_routes { get "/items/:id", to: "items#show" }
 
@@ -462,7 +496,18 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       it "has an operation for each method of a route, with its own operationId" do
         operations = paths_for { match "/items", to: "items#show", via: [:get, :post] }["/items"]
 
-        expect(operations.transform_values { |operation| operation["operationId"] }).to eq({ "get" => "items#show", "post" => "items#show_post" })
+        expect(operations.transform_values { |operation| operation["operationId"] }).to eq({ "get" => "items_show", "post" => "items_show_post" })
+      end
+
+      it "gives the second method no operationId that another action has" do
+        create_schema("items/show_post.schema.json", '{"operationId": "items_show_post"}')
+        operations = paths_for do
+          match "/items", to: "items#show", via: [:get, :post]
+          get "/other", to: "items#show_post"
+        end
+
+        expect(operations["/items"]["post"]["operationId"]).to eq "items_show_post2"
+        expect(operations["/other"]["get"]["operationId"]).to eq "items_show_post"
       end
     end
   end

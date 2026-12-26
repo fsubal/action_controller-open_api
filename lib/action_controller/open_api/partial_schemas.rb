@@ -5,8 +5,8 @@ module ActionController
     # underscore. It holds a schema instead of an operation.
     #
     # The partials become `$defs` of the operation, named after their files
-    # (`users/_user.schema.yaml` is `users.user`, and its own `Role` is
-    # `users.user.Role`), so nothing else needs to know of them.
+    # (`users/_user.schema.yaml` is `users_user`, and its own `Role` is
+    # `users_user_Role`), so nothing else needs to know of them.
     class PartialSchemas
       # A file, and the new names of its `$defs`.
       Source = Struct.new(:path, :names)
@@ -178,15 +178,15 @@ module ActionController
         return @defs[name] = schema unless schema.is_a?(Hash)
 
         own = schema["$defs"].is_a?(Hash) ? schema["$defs"] : {}
-        source = Source.new(path, own.keys.to_h { |key| [key, reserve("#{name}.#{key}")] })
+        source = Source.new(path, own.keys.to_h { |key| [key, reserve("#{name}_#{key}")] })
         @defs[name] = rewrite(schema.except("$defs"), source)
         own.each { |key, definition| @defs[source.names[key]] = rewrite(definition, source) }
       end
 
-      # "users/_user.schema.yaml" => "users.user"
+      # "users/_user.schema.yaml" => "users_user"
       def definition_name(path)
         directory, file = path.relative_path_from(@view_path).split
-        [*directory.each_filename, SchemaFile.action_name(file.to_s).delete_prefix("_")].reject { |part| part == "." }.join(".")
+        [*directory.each_filename, SchemaFile.action_name(file.to_s).delete_prefix("_")].reject { |part| part == "." }.join("_")
       end
 
       def reserve(name)

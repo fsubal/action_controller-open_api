@@ -159,7 +159,7 @@ responses:
 - `#/$defs/...` in a partial means the partial's own `$defs`. Partials may refer to each other, and to themselves.
 - A partial can have no `$id`. It is referred to by its path.
 - The file must be in the same view path (such as `app/views`) as the operation.
-- In the generated document, the partial is the component `users.user`, and its `Role` is `users.user.Role`. Where a `discriminator` chooses between partials, give it a `mapping`.
+- In the generated document, the partial is the component `users_user`, and its `Role` is `users_user_Role`. Where a `discriminator` chooses between partials, give it a `mapping`.
 - The gem doesn't connect a partial's schema to its view. `json.partial! "users/user"` needs a `$ref` of its own in the schema file.
 
 ### 2. Enable request and response validation
@@ -341,9 +341,14 @@ See [Redoc's JavaScript](#redocs-javascript) below if you want to customize how 
 
 ## Document Generation
 
-All schema files (`.schema.json`, `.schema.jsonc`, `.schema.yaml`, and `.schema.yml`) matching a Rails route are combined into a single **OpenAPI 3.1** document. Every field in an operation is preserved, and `operationId` defaults to `<controller_path>#<action_name>` unless you specify one.
+All schema files (`.schema.json`, `.schema.jsonc`, `.schema.yaml`, and `.schema.yml`) matching a Rails route are combined into a single **OpenAPI 3.1** document. Every field in an operation is preserved. These two have defaults. Code generators name methods and classes after them, and Redoc groups its menu by the tags:
 
-- Local `$defs` are moved to `components/schemas`. Files that define identical schemas under the same name share one component. When definitions differ, the later one is qualified with the action name (for example, `items.show.User`).
+| Field | Default, for `Api::V1::ItemsController#show` |
+| --- | --- |
+| `operationId` | `api_v1_items_show` |
+| `tags` | `["api/v1/items"]` |
+
+- Local `$defs` are moved to `components/schemas`. Files that define identical schemas under the same name share one component. When definitions differ, the later one is qualified with the action name (for example, `items_show_User`).
 - Optional route segments are omitted unless the schema declares their path parameter, so `(/:locale)/items` becomes `/items`.
 - Actions with multiple routes use the first matching route. Routes with multiple HTTP methods generate an operation for each method.
 - Query array parameters are documented as `ids[]` (matching Rails' `ids[]=1&ids[]=2` convention), while you write `ids` in the schema file to match `params[:ids]`. Query object parameters receive `"style": "deepObject"` and `"explode": true` (`filter[name]=a`). Parameters that already specify another `style` or `"explode": false` are left unchanged.

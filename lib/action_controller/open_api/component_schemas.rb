@@ -5,7 +5,7 @@ module ActionController
     #
     # Files don't share definitions, so two may have a `User` each. Where those are
     # the same, along with all they refer to, they become one component. Where they
-    # differ, the later one is named after its action: `users.show.User`.
+    # differ, the later one is named after its action: `users_show_User`.
     class ComponentSchemas
       Component = Struct.new(:name, :source, :schema)
 
@@ -90,7 +90,7 @@ module ActionController
         known, = @components.find { |_, component| component.name == name && component.source == source }
         return known if known
 
-        key = free_key(component_name(name), component_name(action.tr("/", ".")))
+        key = free_key(component_name(name), component_name(action))
         # Held before its schema is rewritten, since definitions may refer to each other.
         component = @components[key] = Component.new(name, source, {})
         component.schema = rewrite(defs[name], defs, action)
@@ -100,7 +100,7 @@ module ActionController
       def free_key(name, action)
         return name unless @components.key?(name)
 
-        qualified = "#{action}.#{name}"
+        qualified = "#{action}_#{name}"
         return qualified unless @components.key?(qualified)
 
         (2..).lazy.map { |n| "#{qualified}#{n}" }.find { |key| !@components.key?(key) }
