@@ -32,6 +32,7 @@ lib/action_controller/open_api/
 ├── route_exporter.rb       # Writes schema file → path + method for the TypeScript client
 ├── definitions.rb          # Finds the $defs that a schema refers to
 ├── component_schemas.rb    # Turns the $defs of all files into components/schemas
+├── document.rb             # One of several documents (config.document), limited to some controllers
 ├── document_builder.rb     # Assembles full OpenAPI 3.1 document
 ├── static_page.rb          # Redoc and the document as one HTML file
 ├── schema_export.rb        # Writes schema files, routes and document to a directory for another repository

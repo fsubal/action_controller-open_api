@@ -40,7 +40,8 @@ module ActionController
         nil
       end
 
-      def find_all
+      # `controllers` are controller paths, each with all that is below it, or nil for all.
+      def find_all(controllers: nil)
         results = []
         @view_paths.each do |view_path|
           next unless view_path.exist?
@@ -49,6 +50,8 @@ module ActionController
             path = Pathname(file)
             relative = path.relative_path_from(view_path)
             controller_path = relative.dirname.to_s
+            next unless controllers.nil? || controllers.any? { |path| "#{controller_path}/".start_with?("#{path}/") }
+
             filename = relative.basename.to_s
             if filename.start_with?("_")
               self.class.warn_underscored(path)

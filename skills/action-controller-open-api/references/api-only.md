@@ -49,6 +49,7 @@ tmp/openapi/
 - It refuses a directory with something in it, so that no deleted schema stays behind. Delete the last export first.
 - It fails, and writes nothing, where the file of a routed action can't be read. Read its warnings too: an action with no route is left out of the routes and the document.
 - Don't export to `public/`, which Rails serves.
+- To hand over only some controllers, such as a public API, define a [document](../SKILL.md#the-documentation-page) and set `DOCUMENT=public`. The export then has its schema files, their routes and the partials they refer to.
 
 ### As an npm package
 

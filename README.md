@@ -348,6 +348,52 @@ All schema files (`.schema.json`, `.schema.jsonc`, `.schema.yaml`, and `.schema.
 - Actions with multiple routes use the first matching route. Routes with multiple HTTP methods generate an operation for each method.
 - Query array parameters are documented as `ids[]` (matching Rails' `ids[]=1&ids[]=2` convention), while you write `ids` in the schema file to match `params[:ids]`. Query object parameters receive `"style": "deepObject"` and `"explode": true` (`filter[name]=a`). Parameters that already specify another `style` or `"explode": false` are left unchanged.
 
+### Several documents
+
+An application with, say, a public and a private API can have a document for each, instead of one with everything:
+
+```ruby
+# config/initializers/openapi.rb
+ActionController::OpenApi.configure do |config|
+  config.document :public do |doc|
+    doc.controllers = ["api/public"]
+    doc.info = { "title" => "Public API", "version" => "1.0.0" }
+    doc.security_schemes = { "apiKey" => { "type" => "apiKey", "in" => "header", "name" => "X-Api-Key" } }
+  end
+
+  config.document :private do |doc|
+    doc.controllers = ["api/private", "admin"]
+    doc.info = { "title" => "Private API", "version" => "1.0.0" }
+  end
+end
+```
+
+- `controllers` is required. Each is a controller path with all that is below it: `api/public` includes `api/public/v1/items`, but not `api/public_internal`. Documents may share controllers.
+- Documents take nothing from `config.info` and `config.security_schemes`, which are then unused.
+- Name the document wherever one is served or written. Leaving the name out is an error, so that a forgotten one doesn't publish the private API.
+
+```ruby
+# config/routes.rb
+page = ActionController::OpenApi::DocumentPage::Engine
+
+mount page, at: "/openapi/public", as: :public_openapi, defaults: { document: :public }
+
+authenticate :admin_user do # Devise, for example: the engine has no authentication of its own
+  mount page, at: "/openapi/private", as: :private_openapi, defaults: { document: :private }
+end
+```
+
+Rails needs the `as:`, since two mounts can't have the same name.
+
+```bash
+DOCUMENT=public bin/rails action_controller_openapi:precompile            # to public/openapi/public/
+DOCUMENT=public bin/rails 'action_controller_openapi:export[dist/public]'
+```
+
+Such an export has only the document's schema files, their routes and the partials they refer to. Both tasks warn about schema files that are in no document. `action_controller_openapi:routes` still writes all routes, and validation is the same for every action.
+
+> **Warning:** A partial that a public schema refers to is published as a whole, descriptions included, even if private schemas share it. If you ran `precompile` before defining documents, also delete `public/openapi/`: its `openapi.json` still has everything.
+
 ### Mountable engine (development)
 
 Mount the built-in Rails engine to browse interactive API documentation rendered with [Redoc](https://github.com/Redocly/redoc):

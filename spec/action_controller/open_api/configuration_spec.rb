@@ -54,6 +54,48 @@ RSpec.describe ActionController::OpenApi::Configuration do
       expect(config.redoc_script_tag).to eq '<script type="module" id="redoc-js" src="/redoc.js?a=1&amp;b=&quot;"></script>'
     end
   end
+
+  describe "#document" do
+    let(:config) { described_class.new }
+
+    it "defines a document that takes nothing from the configuration" do
+      config.info = { "title" => "Internal" }
+      config.security_schemes = { "session" => {} }
+      config.document(:public) { |doc| doc.controllers = "/api/public/" }
+
+      document = config.find_document(:public)
+      expect(document).to have_attributes(name: "public", controllers: ["api/public"], info: nil, security_schemes: nil)
+      expect(config.find_document("public")).to equal document
+    end
+
+    it "refuses a document without controllers, a second of the same name and a name that is no directory" do
+      error = ActionController::OpenApi::DocumentError
+      expect { config.document(:public) }.to raise_error(error, /needs `controllers`/)
+      expect { config.document(:public) { |doc| doc.controllers = ["api", "/"] } }.to raise_error(error, /needs `controllers`/)
+      expect { config.document("../public") { |doc| doc.controllers = "api" } }.to raise_error(error, /can't name a document/)
+
+      config.document(:public) { |doc| doc.controllers = "api" }
+      expect { config.document("public") { |doc| doc.controllers = "api" } }.to raise_error(error, /defined twice/)
+    end
+  end
+
+  describe "#find_document" do
+    let(:config) { described_class.new }
+
+    it "is the one with everything where none is defined" do
+      config.info = { "title" => "My API" }
+
+      expect(config.find_document(nil)).to have_attributes(name: nil, controllers: nil, info: { "title" => "My API" })
+      expect { config.find_document(:public) }.to raise_error(ActionController::OpenApi::DocumentError, /no document "public"/)
+    end
+
+    it "demands a known name where some are defined" do
+      config.document(:public) { |doc| doc.controllers = "api/public" }
+
+      expect { config.find_document(nil) }.to raise_error(ActionController::OpenApi::DocumentError, /No document is named.*DOCUMENT=public/)
+      expect { config.find_document(:private) }.to raise_error(ActionController::OpenApi::DocumentError, /no document "private"/)
+    end
+  end
 end
 
 RSpec.describe ActionController::OpenApi do

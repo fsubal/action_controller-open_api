@@ -4,10 +4,11 @@ module ActionController
       OPENAPI_VERSION = "3.1.0"
       METHODS = %w[get put post delete options head patch trace].freeze
 
-      def initialize(view_paths:, info: nil, security_schemes: nil, paths: nil)
+      def initialize(view_paths:, info: nil, security_schemes: nil, controllers: nil, paths: nil)
         @view_paths = view_paths
         @info = info || default_info
         @security_schemes = security_schemes || {}
+        @controllers = controllers
         @components = ComponentSchemas.new
         @paths = paths || build_paths
       end
@@ -37,7 +38,7 @@ module ActionController
         inspector = RouteInspector.new
         paths = {}
 
-        finder.find_all.each do |entry|
+        finder.find_all(controllers: @controllers).each do |entry|
           route = inspector.find_route(entry[:controller_path], entry[:action_name])
           next unless route
 

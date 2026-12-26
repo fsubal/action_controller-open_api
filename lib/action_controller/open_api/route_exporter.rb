@@ -13,8 +13,9 @@ module ActionController
       # What was left out: by file, the reasons.
       attr_reader :skipped
 
-      def initialize(root:, view_paths:)
+      def initialize(root:, view_paths:, controllers: nil)
         @root = Pathname(root.to_s)
+        @controllers = controllers
         @skipped = {}
         @routes = build_routes(SchemaFinder.new(view_paths), RouteInspector.new)
       end
@@ -57,7 +58,7 @@ module ActionController
       end
 
       def build_routes(finder, inspector)
-        routes = finder.find_all.each_with_object({}) do |entry, result|
+        routes = finder.find_all(controllers: @controllers).each_with_object({}) do |entry, result|
           file = entry[:path].relative_path_from(@root).to_s
           # An engine's own views, which are not the application's to describe.
           next if file.start_with?("../")

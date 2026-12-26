@@ -467,6 +467,22 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
     end
   end
 
+  describe "with controllers" do
+    it "has nothing of the others, their components included" do
+      schema = ->(name) { JSON.generate("$defs" => { name => { "type" => "string" } }) }
+      create_schema("api/public/items/show.schema.json", schema.call("Item"))
+      create_schema("api/private/users/show.schema.json", schema.call("Secret"))
+      with_rails_routes do
+        get "/items/:id", to: "api/public/items#show"
+        get "/users/:id", to: "api/private/users#show"
+      end
+      document = described_class.new(view_paths: [@tmpdir], controllers: ["api/public"]).as_json
+
+      expect(document["paths"].keys).to eq ["/items/{id}"]
+      expect(document["components"]["schemas"].keys).to eq ["Item"]
+    end
+  end
+
   describe "#to_json" do
     it "returns a JSON string" do
       with_rails_routes { }

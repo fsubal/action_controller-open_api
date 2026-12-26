@@ -23,6 +23,7 @@ require "action_controller/open_api/action_parameter"
 require "action_controller/open_api/controller_methods"
 require "action_controller/open_api/definitions"
 require "action_controller/open_api/component_schemas"
+require "action_controller/open_api/document"
 require "action_controller/open_api/document_builder"
 require "action_controller/open_api/static_page"
 require "action_controller/open_api/schema_export"
@@ -43,6 +44,33 @@ module ActionController
         @info = nil
         @security_schemes = nil
         @redoc_js_source = REDOC_JS_URL
+        @documents = {}
+      end
+
+      # Defines one of several documents, in place of the one with every schema file.
+      # It takes nothing from `info` and `security_schemes` of the configuration, which
+      # may be about another API.
+      def document(name)
+        document = Document.new(name)
+        raise DocumentError, "The document #{document.name} is defined twice" if @documents.key?(document.name)
+
+        yield document if block_given?
+        document.validate!
+        @documents[document.name] = document
+      end
+
+      def documents
+        @documents.values
+      end
+
+      # The document of that name, or the one with everything if none is defined. Where
+      # some are, a missing name is an error, so that it can't publish a private API.
+      def find_document(name)
+        return Document.new(nil, info: info, security_schemes: security_schemes) if name.nil? && @documents.empty?
+
+        @documents.fetch(name.to_s) do
+          raise DocumentError, "#{name ? "There is no document #{name.to_s.inspect}" : "No document is named"}. #{document_hint}"
+        end
       end
 
       # The hash that the browser checks `redoc_js_source` against. It is known for
@@ -57,6 +85,16 @@ module ActionController
         return %(<script type="module" id="redoc-js" src="#{src}"></script>) unless redoc_js_integrity
 
         %(<script type="module" id="redoc-js" src="#{src}" integrity="#{ERB::Util.html_escape(redoc_js_integrity)}" crossorigin="anonymous"></script>)
+      end
+
+      private
+
+      def document_hint
+        return "`config.document` defines none" if @documents.empty?
+
+        example = @documents.keys.first
+        "Name one of #{@documents.keys.join(", ")}, with `defaults: { document: :#{example} }` where the engine is mounted " \
+          "or DOCUMENT=#{example} for a rake task"
       end
     end
 
