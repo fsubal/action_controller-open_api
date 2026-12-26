@@ -133,6 +133,8 @@ Then, in Rails:
 
 ## Without the content mapper
 
+For iOS and Android apps, see [mobile.md](mobile.md).
+
 Generate a document and use any OpenAPI tool on it. The frontend then needs neither TypeScript 7 nor any setup of its editor:
 
 ```sh
