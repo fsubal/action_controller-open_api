@@ -102,4 +102,32 @@ RSpec.describe ActionController::OpenApi::SchemaExport do
     expect { export.write(@directory) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError)
     expect(@directory).not_to exist
   end
+
+  it "has only the given controllers, with the partials they refer to" do
+    ref = ->(file) { "responses: { 200: { content: { application/json: { schema: { $ref: #{file} } } } } }" }
+    create_file("app/views/api/public/items/show.schema.yaml", ref.call("../../../shared/_item.schema.yaml"))
+    create_file("app/views/api/public/items/orphan.schema.yaml", "{}")
+    create_file("app/views/api/public/items/_unused.schema.yaml", "type: string")
+    create_file("app/views/shared/_item.schema.yaml", "properties: { owner: { $ref: ./_owner.schema.yaml } }")
+    create_file("app/views/shared/_owner.schema.yaml", "type: string")
+    create_file("app/views/shared/_secret.schema.yaml", "type: string")
+    create_file("app/views/api/private/users/show.schema.yaml", ref.call("../../../shared/_secret.schema.yaml"))
+    create_file("app/views/api/private/users/orphan.schema.yaml", "{}")
+    subject = export(controllers: ["api/public"]) do
+      get "/items/:id", to: "api/public/items#show"
+      get "/users/:id", to: "api/private/users#show"
+    end
+    files = subject.files
+
+    expect(files.keys.grep(/schema/)).to eq %w[
+      app/views/api/public/items/orphan.schema.yaml
+      app/views/api/public/items/show.schema.yaml
+      app/views/shared/_item.schema.yaml
+      app/views/shared/_owner.schema.yaml
+    ]
+    expect(JSON.parse(files["config/openapi_routes.json"])["routes"].keys).to eq ["app/views/api/public/items/show.schema.yaml"]
+    expect(JSON.parse(files["openapi.json"])["paths"].keys).to eq ["/items/{id}"]
+    expect(subject.skipped.keys).to eq ["app/views/api/public/items/orphan.schema.yaml"]
+    expect(files.values.join).not_to match(/secret|private/)
+  end
 end

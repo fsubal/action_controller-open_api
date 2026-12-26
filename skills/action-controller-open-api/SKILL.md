@@ -132,6 +132,17 @@ A route under an optional segment, such as `scope "(:locale)"`, is skipped with 
 
 Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. With both at `/openapi`, the written files hide the engine and go stale: write them only where you deploy. API-only Rails needs nothing more. `config.info` and `config.security_schemes` set the document's `info` and `components/securitySchemes`.
 
+By default the document has every schema file. Where public and private APIs share the application, define one for each (gem after version 0.2.0):
+
+```ruby
+config.document :public do |doc|
+  doc.controllers = ["api/public"] # controller paths, each with all below it
+  doc.info = { "title" => "Public API", "version" => "1.0.0" } # config.info isn't used
+end
+```
+
+Then each mount needs `as: :public_openapi, defaults: { document: :public }`, and `precompile` and `export` need `DOCUMENT=public`; without a name they fail with `No document is named`. A partial that a public schema refers to is published whole.
+
 - **The visitor's browser loads Redoc 3.4.2 from the jsDelivr CDN**, checked against a hash. Keep this default where the CDN can be reached.
 - Without network access, or where a Content Security Policy blocks jsDelivr, put the file in `public/` and point to it:
 

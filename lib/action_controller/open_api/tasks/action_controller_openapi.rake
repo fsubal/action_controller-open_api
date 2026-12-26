@@ -80,6 +80,23 @@ namespace :action_controller_openapi do
     end
   end
 
+  # The document that DOCUMENT names, where the application defines several.
+  find_document = lambda do
+    configuration = ActionController::OpenApi.configuration
+    begin
+      document = configuration.find_document(ENV["DOCUMENT"].presence)
+    rescue ActionController::OpenApi::DocumentError => e
+      abort e.message
+    end
+
+    if document.name
+      finder = ActionController::OpenApi::SchemaFinder.new(ActionController::Base.view_paths.map(&:to_path))
+      left_out = finder.find_all - finder.find_all(controllers: configuration.documents.flat_map(&:controllers))
+      left_out.each { |entry| warn "[action_controller-open_api] #{entry[:path]} is in no document" }
+    end
+    document
+  end
+
   route_exporter = lambda do
     exporter = ActionController::OpenApi::RouteExporter.new(
       root: Rails.root,
@@ -111,16 +128,19 @@ namespace :action_controller_openapi do
   end
 
   desc "Write the schema files, their routes and the document to a directory (default: tmp/openapi) for a frontend in " \
-       "another repository. NPM_PACKAGE_NAME and NPM_PACKAGE_VERSION make it an npm package"
+       "another repository. NPM_PACKAGE_NAME and NPM_PACKAGE_VERSION make it an npm package, and DOCUMENT names one of several documents"
   task :export, [:directory] => :environment do |_t, args|
     npm_package = { "name" => ENV["NPM_PACKAGE_NAME"].presence, "version" => ENV["NPM_PACKAGE_VERSION"].presence }
     abort "Set both NPM_PACKAGE_NAME and NPM_PACKAGE_VERSION, or neither" if npm_package.values.one?
 
+    document = find_document.call
+
     export = ActionController::OpenApi::SchemaExport.new(
       root: Rails.root,
       view_paths: ActionController::Base.view_paths.map(&:to_path),
-      info: ActionController::OpenApi.configuration.info,
-      security_schemes: ActionController::OpenApi.configuration.security_schemes,
+      info: document.info,
+      security_schemes: document.security_schemes,
+      controllers: document.controllers,
       npm_package: (npm_package if npm_package.values.all?)
     )
     warn_skipped.call(export.skipped)
@@ -138,18 +158,21 @@ namespace :action_controller_openapi do
     end
   end
 
-  desc "Precompile OpenAPI document and Redoc HTML to public/openapi/"
+  desc "Precompile OpenAPI document and Redoc HTML to public/openapi/, or to public/openapi/NAME/ with DOCUMENT=NAME"
   task precompile: :environment do
     require "fileutils"
 
-    output_dir = Rails.root.join("public", "openapi")
+    document = find_document.call
+    served_at = ["/openapi", document.name].compact.join("/")
+    output_dir = Rails.root.join("public#{served_at}")
     FileUtils.mkdir_p(output_dir)
 
     view_paths = ActionController::Base.view_paths.map(&:to_path)
     builder = ActionController::OpenApi::DocumentBuilder.new(
       view_paths: view_paths,
-      info: ActionController::OpenApi.configuration.info,
-      security_schemes: ActionController::OpenApi.configuration.security_schemes
+      info: document.info,
+      security_schemes: document.security_schemes,
+      controllers: document.controllers
     )
 
     doc = builder.as_json
@@ -163,9 +186,9 @@ namespace :action_controller_openapi do
     File.write(html_path, ActionController::OpenApi::StaticPage.new(json_string).to_html)
     puts "Written: #{html_path}"
 
-    if ActionController::OpenApi::RouteInspector.new.document_page_at?("/openapi")
-      warn "[action_controller-open_api] These files are now served at /openapi instead of the mounted " \
-           "DocumentPage::Engine, and don't follow later edits. Delete public/openapi to see the engine again"
+    if ActionController::OpenApi::RouteInspector.new.document_page_at?(served_at)
+      warn "[action_controller-open_api] These files are now served at #{served_at} instead of the mounted " \
+           "DocumentPage::Engine, and don't follow later edits. Delete public#{served_at} to see the engine again"
     end
   end
 end

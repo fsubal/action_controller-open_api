@@ -176,5 +176,12 @@ RSpec.describe ActionController::OpenApi::SchemaFinder do
 
       expect(finder.find_all).to eq []
     end
+
+    it "takes only the given controllers and what is below them" do
+      %w[api/public/v1/items api/public api/public_internal other/api/public].each { |path| create_file("#{path}/show.schema.json") }
+      results = described_class.new([@tmpdir]).find_all(controllers: ["api/public"])
+
+      expect(results.map { |entry| entry[:controller_path] }).to contain_exactly("api/public/v1/items", "api/public")
+    end
   end
 end

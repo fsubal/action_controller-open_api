@@ -18,6 +18,11 @@ module ActionController
         new(path, controller_path).load
       end
 
+      # The paths of the partials that the file refers to, also through each other.
+      def self.paths(path, controller_path)
+        new(path, controller_path).tap(&:load).paths
+      end
+
       def initialize(path, controller_path)
         @path = Pathname(path.to_s).cleanpath
         @view_path = Pathname(@path.dirname.to_s.delete_suffix(controller_path)).cleanpath
@@ -33,6 +38,10 @@ module ActionController
         source = Source.new(@path, @taken.to_h { |name| [name, name] })
         bundled = rewrite_operation(operation, source)
         @defs.empty? ? operation : bundled.merge("$defs" => (bundled["$defs"] || {}).merge(@defs))
+      end
+
+      def paths
+        @names.keys
       end
 
       private

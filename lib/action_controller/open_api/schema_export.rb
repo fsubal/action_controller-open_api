@@ -16,12 +16,15 @@ module ActionController
         end
       end
 
+      # `controllers` limits all of the export to these, as in SchemaFinder#find_all.
       # `npm_package` is the `name` and `version` for a package.json, or nil for none.
-      def initialize(root:, view_paths:, info: nil, security_schemes: nil, npm_package: nil)
+      def initialize(root:, view_paths:, info: nil, security_schemes: nil, controllers: nil, npm_package: nil)
         @root = Pathname(root.to_s)
         @view_paths = view_paths
-        @routes = RouteExporter.new(root: root, view_paths: view_paths)
-        @document = DocumentBuilder.new(view_paths: view_paths, info: info, security_schemes: security_schemes)
+        @controllers = controllers
+        @routes = RouteExporter.new(root: root, view_paths: view_paths, controllers: controllers)
+        @document = DocumentBuilder.new(view_paths: view_paths, info: info, security_schemes: security_schemes,
+                                        controllers: controllers)
         @npm_package = npm_package
       end
 
@@ -59,10 +62,18 @@ module ActionController
 
       # Partials too, and every file as it was written.
       def schema_files
-        paths = @view_paths.flat_map { |view_path| Pathname(view_path.to_s).glob("**/#{SchemaFile::GLOB}") }
-        files = paths.to_h { |path| [path.relative_path_from(@root).to_s, path] }
+        files = schema_paths.to_h { |path| [path.relative_path_from(@root).to_s, path] }
         # An engine's own views, which are not the application's to hand over.
         files.reject { |file, _| file.start_with?("../") }.sort.to_h.transform_values(&:binread)
+      end
+
+      # Of some controllers, only the partials they refer to: another may be private.
+      def schema_paths
+        return @view_paths.flat_map { |view_path| Pathname(view_path.to_s).glob("**/#{SchemaFile::GLOB}") } unless @controllers
+
+        SchemaFinder.new(@view_paths).find_all(controllers: @controllers).flat_map do |entry|
+          [entry[:path], *PartialSchemas.paths(entry[:path], entry[:controller_path])]
+        end
       end
 
       # `type` is for TypeScript's `module: nodenext`, which otherwise takes the schema

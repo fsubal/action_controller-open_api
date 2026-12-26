@@ -46,6 +46,9 @@ module ActionController
       end
     end
 
+    # A document that `config.document` can't define, or that nothing defines.
+    class DocumentError < Error; end
+
     class ResponseValidationError < Error
       include ValidationErrors
 
