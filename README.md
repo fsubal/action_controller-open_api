@@ -372,6 +372,26 @@ end
 - Documents take nothing from `config.info` and `config.security_schemes`, which are then unused.
 - Name the document wherever one is served or written. Leaving the name out is an error, so that a forgotten one doesn't publish the private API.
 
+Where the public controllers have no namespace of their own, as with `ItemsController` beside `Admin::ItemsController`, list them:
+
+```ruby
+config.document :public do |doc|
+  doc.controllers = ["items", "users"]
+end
+
+config.document :private do |doc|
+  doc.controllers = ["admin"]
+end
+```
+
+A controller missing from the list is only left out, and `precompile` and `export` warn about it. Taking everything but `admin` is shorter, but any internal namespace added later is then published without a warning, so keep it to documents that only your team sees:
+
+```ruby
+doc.controllers = Dir.children(Rails.root.join("app/views")) - ["admin"] # schema files are in app/views/<controller path>/
+```
+
+Mount the engine once for each document, naming it in `defaults`:
+
 ```ruby
 # config/routes.rb
 page = ActionController::OpenApi::DocumentPage::Engine
