@@ -138,9 +138,7 @@ namespace :action_controller_openapi do
     export = ActionController::OpenApi::SchemaExport.new(
       root: Rails.root,
       view_paths: ActionController::Base.view_paths.map(&:to_path),
-      info: document.info,
-      security_schemes: document.security_schemes,
-      controllers: document.controllers,
+      document: document,
       npm_package: (npm_package if npm_package.values.all?)
     )
     warn_skipped.call(export.skipped)

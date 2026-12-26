@@ -62,7 +62,9 @@ RSpec.describe ActionController::OpenApi::SchemaExport do
 
   it "has the document, with the given info, also in the page" do
     create_file("app/views/users/show.schema.yaml", "summary: Get a user")
-    files = export(info: { "title" => "My API", "version" => "2" }, security_schemes: { "bearer" => { "type" => "http" } }).files
+    files = export(document: ActionController::OpenApi::Document.new(
+      nil, info: { "title" => "My API", "version" => "2" }, security_schemes: { "bearer" => { "type" => "http" } }
+    )).files
 
     document = JSON.parse(files["openapi.json"])
     expect(document["info"]["title"]).to eq "My API"
@@ -113,7 +115,7 @@ RSpec.describe ActionController::OpenApi::SchemaExport do
     create_file("app/views/shared/_secret.schema.yaml", "type: string")
     create_file("app/views/api/private/users/show.schema.yaml", ref.call("../../../shared/_secret.schema.yaml"))
     create_file("app/views/api/private/users/orphan.schema.yaml", "{}")
-    subject = export(controllers: ["api/public"]) do
+    subject = export(document: ActionController::OpenApi::Document.new(:public, controllers: ["api/public"])) do
       get "/items/:id", to: "api/public/items#show"
       get "/users/:id", to: "api/private/users#show"
     end

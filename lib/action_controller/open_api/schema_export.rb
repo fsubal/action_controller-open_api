@@ -16,15 +16,15 @@ module ActionController
         end
       end
 
-      # `controllers` limits all of the export to these, as in SchemaFinder#find_all.
+      # `document` is a Document, whose controllers limit all of the export.
       # `npm_package` is the `name` and `version` for a package.json, or nil for none.
-      def initialize(root:, view_paths:, info: nil, security_schemes: nil, controllers: nil, npm_package: nil)
+      def initialize(root:, view_paths:, document: Document.new(nil), npm_package: nil)
         @root = Pathname(root.to_s)
         @view_paths = view_paths
-        @controllers = controllers
-        @routes = RouteExporter.new(root: root, view_paths: view_paths, controllers: controllers)
-        @document = DocumentBuilder.new(view_paths: view_paths, info: info, security_schemes: security_schemes,
-                                        controllers: controllers)
+        @controllers = document.controllers
+        @routes = RouteExporter.new(root: root, view_paths: view_paths, controllers: @controllers)
+        @document = DocumentBuilder.new(view_paths: view_paths, info: document.info,
+                                        security_schemes: document.security_schemes, controllers: @controllers)
         @npm_package = npm_package
       end
 
