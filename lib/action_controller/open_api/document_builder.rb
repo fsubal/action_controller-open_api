@@ -10,7 +10,6 @@ module ActionController
         @security_schemes = security_schemes || {}
         @controllers = controllers
         @components = ComponentSchemas.new
-        @operation_ids = []
         @paths = paths || build_paths
       end
 
@@ -37,19 +36,18 @@ module ActionController
       def build_paths
         finder = SchemaFinder.new(@view_paths)
         inspector = RouteInspector.new
-        paths = {}
 
-        finder.find_all(controllers: @controllers).each do |entry|
+        found = finder.find_all(controllers: @controllers).filter_map do |entry|
           route = inspector.find_route(entry[:controller_path], entry[:action_name])
           next unless route
 
           schema = PartialSchemas.load(entry[:path], entry[:controller_path])
-          next unless schema
-
-          add_operation(paths, route, schema, entry)
+          [route, schema, entry] if schema
         end
+        # Before any default, which must not take one that a later file has.
+        @operation_ids = found.filter_map { |_, schema, _| schema["operationId"] }
 
-        paths
+        found.each_with_object({}) { |(route, schema, entry), paths| add_operation(paths, route, schema, entry) }
       end
 
       def add_operation(paths, route, schema, entry)
@@ -59,8 +57,7 @@ module ActionController
         # `match via: [:get, :post]` is one route with both.
         (route[:method].split("|") & METHODS).each_with_index do |method, index|
           paths[path] ||= {}
-          # An operationId must be unique in the document.
-          paths[path][method] = index.zero? ? operation : operation.merge("operationId" => "#{operation["operationId"]}_#{method}")
+          paths[path][method] = index.zero? ? operation : operation.merge("operationId" => free_operation_id("#{operation["operationId"]}_#{method}"))
         end
       end
 
@@ -73,17 +70,23 @@ module ActionController
         operation = schema.except("$defs")
         operation["parameters"] = operation["parameters"].map { |p| document_parameter(p, defs) } if operation["parameters"]
         operation = @components.rewrite(operation, defs, action)
-        default_names(controller_path, action_name).merge(operation)
+        operation = { "operationId" => default_operation_id(controller_path, action_name) }.merge(operation) unless operation["operationId"]
+        # Generators name classes after the tags.
+        { "tags" => [controller_path] }.merge(operation)
       end
 
-      # What code generators name methods and classes after. They make `apiV1ItemsShow` of
+      # Code generators name methods after it. They make `apiV1ItemsShow` of
       # `api_v1_items_show`, but not of `api/v1/items#show` or `api.v1.items.show`.
-      def default_names(controller_path, action_name)
-        id = "#{controller_path.tr("/", "_")}_#{action_name}"
-        # `admin/items` and `admin_items` have the same one.
-        id = [id].chain((2..).lazy.map { |n| "#{id}#{n}" }).find { |candidate| !@operation_ids.include?(candidate) }
-        @operation_ids << id
-        { "operationId" => id, "tags" => [controller_path] }
+      def default_operation_id(controller_path, action_name)
+        free_operation_id("#{controller_path.tr("/", "_")}_#{action_name}")
+      end
+
+      # An operationId must be unique in the document, and `admin/items` and `admin_items`
+      # have the same default.
+      def free_operation_id(id)
+        free = [id].chain((2..).lazy.map { |n| "#{id}#{n}" }).find { |candidate| !@operation_ids.include?(candidate) }
+        @operation_ids << free
+        free
       end
 
       # Rails reads an array from `ids[]=1&ids[]=2`, which OpenAPI can only say by the

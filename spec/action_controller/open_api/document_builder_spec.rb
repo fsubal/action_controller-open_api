@@ -153,6 +153,20 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
       expect(paths.values.map { |path| path["get"]["operationId"] }).to contain_exactly("admin_items_show", "admin_items_show2")
     end
 
+    it "keeps an operationId of a schema file for it, whichever file comes first" do
+      create_schema("a_items/show.schema.json", '{"operationId": "items_show"}')
+      create_schema("items/show.schema.json", '{"summary": "default"}')
+      create_schema("a/show.schema.json", '{"summary": "default"}')
+      create_schema("z/show.schema.json", '{"operationId": "a_show"}')
+      with_rails_routes do
+        %w[a_items items a z].each { |name| get "/#{name}", to: "#{name}#show" }
+      end
+
+      paths = described_class.new(view_paths: [@tmpdir]).as_json["paths"]
+      expect(paths.transform_values { |path| path["get"]["operationId"] })
+        .to eq("/a_items" => "items_show", "/items" => "items_show2", "/a" => "a_show2", "/z" => "a_show")
+    end
+
     it "includes multiple operations on the same path" do
       create_schema("items/show.schema.json", '{"summary": "Show item"}')
       create_schema("items/update.schema.json", '{"summary": "Update item"}')
@@ -483,6 +497,17 @@ RSpec.describe ActionController::OpenApi::DocumentBuilder do
         operations = paths_for { match "/items", to: "items#show", via: [:get, :post] }["/items"]
 
         expect(operations.transform_values { |operation| operation["operationId"] }).to eq({ "get" => "items_show", "post" => "items_show_post" })
+      end
+
+      it "gives the second method no operationId that another action has" do
+        create_schema("items/show_post.schema.json", '{"operationId": "items_show_post"}')
+        operations = paths_for do
+          match "/items", to: "items#show", via: [:get, :post]
+          get "/other", to: "items#show_post"
+        end
+
+        expect(operations["/items"]["post"]["operationId"]).to eq "items_show_post2"
+        expect(operations["/other"]["get"]["operationId"]).to eq "items_show_post"
       end
     end
   end
