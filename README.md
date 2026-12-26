@@ -514,6 +514,8 @@ npm publish ./tmp/openapi
 
 The task refuses a directory that isn't empty, so that deleted schemas don't stay in an export. Views of engines outside `Rails.root` are left out of the schema files and the routes. See [the skill's guide](skills/action-controller-open-api/references/api-only.md#two-repositories) for how to choose between these ways and set up CI.
 
+For iOS and Android apps, generate a client from `openapi.json`. [Another guide](skills/action-controller-open-api/references/mobile.md) has the generators' settings, the schemas that Swift and Kotlin can decode, and how to keep released apps working.
+
 ### Inspecting operations and extracting JSON Schema
 
 Inspect the full OpenAPI Operation object (with inferred path and HTTP method) for a single action:
@@ -610,7 +612,7 @@ The TypeScript client can then [infer each endpoint's route](packages/content-ma
 
 ## Agent Skill
 
-[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, [agreeing on schemas first](skills/action-controller-open-api/references/contract-first.md) when the frontend is in another repository, configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
+[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, [agreeing on schemas first](skills/action-controller-open-api/references/contract-first.md) when the frontend is in another repository, [generating clients for iOS and Android apps](skills/action-controller-open-api/references/mobile.md), configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
 
 ## Development
 
