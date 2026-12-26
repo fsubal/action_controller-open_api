@@ -417,6 +417,32 @@ This writes:
 
 > **Warning:** Rails serves static files in `public/` before matching routes. If you also mount `DocumentPage::Engine` at `/openapi`, the files in `public/openapi/` will shadow the engine and will not reflect later schema edits. Generate them only during deployment, keep `public/openapi` out of Git, and delete the directory to view the live engine again. The rake task prints a warning when it detects this.
 
+### Export for another repository
+
+When the frontend is in a repository of its own, write everything it needs to one directory:
+
+```bash
+bin/rails action_controller_openapi:export                  # to tmp/openapi
+bin/rails 'action_controller_openapi:export[dist/schemas]'  # or elsewhere, from the Rails root
+```
+
+```text
+tmp/openapi/
+├── app/views/items/show.schema.yaml   # every schema file and partial, as written
+├── config/openapi_routes.json         # generated from the current routes
+├── openapi.json                       # the OpenAPI 3.1 document
+└── index.html                         # the Redoc page
+```
+
+The schema files keep their paths, so the [TypeScript package](#typescript-integration) finds their routes wherever you put the directory. Hand it over as you like: as a CI artifact, an archive on a release, or an npm package, for which these variables add a `package.json`:
+
+```bash
+NPM_PACKAGE_NAME=@acme/api-schemas NPM_PACKAGE_VERSION=1.3.0 bin/rails action_controller_openapi:export
+npm publish ./tmp/openapi
+```
+
+The task refuses a directory that isn't empty, so that deleted schemas don't stay in an export. Views of engines outside `Rails.root` are left out of the schema files and the routes. See [the skill's guide](skills/action-controller-open-api/references/api-only.md#two-repositories) for how to choose between these ways and set up CI.
+
 ### Inspecting operations and extracting JSON Schema
 
 Inspect the full OpenAPI Operation object (with inferred path and HTTP method) for a single action:

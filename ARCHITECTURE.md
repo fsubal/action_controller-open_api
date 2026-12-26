@@ -68,11 +68,13 @@ All gem code lives under `lib/action_controller/open_api/`:
 | `route_exporter.rb` | Pairs every application schema file with its routes and writes `config/openapi_routes.json` for the TypeScript content mapper. |
 | `component_schemas.rb` | Gathers `$defs` from all schema files into `components/schemas`, deduplicating identical schemas, qualifying conflicts with the action name, sanitizing component names, and updating `$ref` and `discriminator.mapping` targets. |
 | `document_builder.rb` | Assembles schema files, routes, `info`, and `security_schemes` into an OpenAPI `3.1.0` document. |
+| `static_page.rb` | Renders Redoc with the document embedded as one HTML file, for `precompile` and `export`. |
+| `schema_export.rb` | Writes the schema files, `config/openapi_routes.json`, `openapi.json`, `index.html`, and optionally a `package.json` to one directory for a frontend in another repository. |
 | `errors.rb` | Defines `Error`, `RequestValidationError`, `ResponseValidationError`, `MissingSchemaError`, and `InvalidSchemaFileError`. |
 | `test_helper.rb` / `test_helper/assertion.rb` | Implements `assert_response_conforms_to_openapi_schema` for Minitest and RSpec. |
 | `rspec.rb` | Defines the `conform_to_openapi_schema` RSpec matcher and includes `TestHelper` in `type: :request` specs. |
 | `document_page/` | Mountable Rails Engine (`ActionController::OpenApi::DocumentPage::Engine`) serving `openapi.json` and the Redoc UI page. |
-| `tasks/action_controller_openapi.rake` | Defines `precompile`, `routes`, `routes:check`, `operation`, `schema:response`, and `schema:request_body` rake tasks. |
+| `tasks/action_controller_openapi.rake` | Defines `precompile`, `export`, `routes`, `routes:check`, `operation`, `schema:response`, and `schema:request_body` rake tasks. |
 
 ## Key Design Decisions
 
@@ -133,6 +135,7 @@ This does not rely on validation, which an action may not use. Values are not ch
 - `ComponentSchemas` moves all `$defs` to `components/schemas`, reusing identical definitions (comparing the definition and everything it transitively references), qualifying conflicting definitions with the action name (e.g. `items.show.User`), sanitizing names to `[A-Za-z0-9._-]`, and updating both `$ref` and `discriminator.mapping` values.
 - `DocumentPage::Engine` serves the live `openapi.json` and Redoc UI page. Redoc JavaScript is loaded via `Configuration#redoc_script_tag`, which defaults to Redoc `3.4.2` on jsDelivr with a pinned SHA-384 SRI hash (no JavaScript bundle is vendored in the gem). Redoc 3 is an ES module that renders the page's `<redoc spec-url>` element by itself. Its telemetry is turned off.
 - `bin/rails action_controller_openapi:precompile` writes `public/openapi/openapi.json` and `public/openapi/index.html` (escaping the embedded JSON with `ERB::Util.json_escape`, and calling Redoc's `init` only after the `<script>` with the SRI hash has loaded, since `import` cannot check a hash) and warns if `DocumentPage::Engine` is also mounted at `/openapi`.
+- `SchemaExport` (run via `bin/rails action_controller_openapi:export`) copies every schema file inside `Rails.root`, partials included, byte for byte and at its path from the root, which is the key that the content mapper looks up in `config/openapi_routes.json`. It generates the routes and the document rather than copying them. It builds everything before it writes, and raises for a directory that isn't empty instead of deleting what is in it.
 - `RouteExporter` (run via `bin/rails action_controller_openapi:routes`) writes `{ "version": 1, "routes": { <relative schema path>: [{ "path": ..., "method": ... }] } }`, sorted by schema path, to `config/openapi_routes.json` for the TypeScript content mapper. Each list has every route of the action in the order of `routes.rb`, with one entry per HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and no `PUT` where `PATCH` has the same path; the mapper takes the one whose `{names}` are the schema's path parameters, and the client refuses an operation that several fit until it is given a path and method. It skips engine views outside `Rails.root`, unrouted actions, and routes with optional or glob segments or without a supported method. `version` changes only when an older mapper would misread the file: mappers ignore unknown keys and refuse other versions. `routes:check` compares the file's content with the application's routes and fails, without writing, where they differ.
 
 ## Repository Layout

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `action_controller_openapi:export` writes the schema files, their routes and the document to one directory, for a frontend in another repository. `NPM_PACKAGE_NAME` and `NPM_PACKAGE_VERSION` make it an npm package
+
 ### Changed
 
 - **Breaking:** The entries of `validation_errors` no longer have `"details"`, which held the rejected values and the entire schema, so rendering them doesn't leak those. Read `unsafe_details` of the exception instead of `error["details"]`
