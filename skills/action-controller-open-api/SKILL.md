@@ -70,7 +70,7 @@ $defs:
 - Name an array in the query `ids`, not `ids[]`, and send it as `ids[]=1&ids[]=2`. The client and the generated document add the brackets.
 - **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
 - `$ref` reaches `#/$defs/<name>` in the same file, and partials. **To share a schema between files, make it a partial** (version 0.2.0 or later of both the gem and the npm package): `app/views/users/_user.schema.yaml` holds the schema itself, with `$defs` of its own if needed, and others refer to it by relative path with the extension, `$ref: "./_user.schema.yaml"` or `"../users/_user.schema.yaml"`. No `#/…` may follow the path. In TypeScript, `import type { Schema as User } from "../views/users/_user.schema.yaml"` gives its type.
-- **Write `examples` for the frontend's tests**, beside `schema` under a media type: `examples: { admin: { value: {…} } }`. TypeScript imports them, typed: `import usersShow, { examples } from "….schema.yaml"`, then `examples.responses[200].admin` or `examples.body.<name>`. A lone `example` is named `default`. This needs a version of the npm package after 0.2.0.
+- **Write `examples` for the frontend's tests**, beside `schema` under a media type: `examples: { admin: { value: {…} } }`. TypeScript imports them, typed: `import usersShow, { examples } from "….schema.yaml"`, then `examples.responses[200].admin` or `examples.body.<name>`. A lone `example` is named `default`. This needs version 0.3.0 or later of the npm package.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans as values, and plain strings as keys.
 - **Write `required: true` in `requestBody`** where the action needs a body. Without it, a request with no body at all passes, and `body` is optional in TypeScript.
 
@@ -87,7 +87,7 @@ end
 ```
 
 - Edits to schema files take effect on the next request where code reloading is on (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), as in development by default. Elsewhere the gem caches each one for the life of the process, "no such file" too, so restart after a change.
-- **Never render `e.unsafe_details`**: it holds the rejected values, passwords included, and the entire schema. `e.validation_errors` has neither (after version 0.2.0 of the gem; before, each entry had them under `"details"`).
+- **Never render `e.unsafe_details`**: it holds the rejected values, passwords included, and the entire schema. `e.validation_errors` has neither (version 0.3.0 or later of the gem; before, each entry had them under `"details"`).
 - Without the `rescue_from`, an invalid request still gets a 400, but not the reasons. In request specs with `show_exceptions = :rescuable` it is that 400, not an exception.
 - **A `rescue_from` for `ResponseValidationError` must `render`.** The gem discards the action's response and sets the status to 500 before raising, so a handler that only logs sends an empty 500. In development and test, leaving the error unrescued shows it best.
 - An action that also renders HTML needs nothing for a browser's page view, but HTML in reply to `Accept: application/json` or `*/*` raises, as does an HTML form post whose media type isn't declared. See [monolith.md](references/monolith.md#actions-that-also-serve-html).
@@ -133,7 +133,7 @@ A route under an optional segment, such as `scope "(:locale)"`, is skipped with 
 
 Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. With both at `/openapi`, the written files hide the engine and go stale: write them only where you deploy. API-only Rails needs nothing more. `config.info` and `config.security_schemes` set the document's `info` and `components/securitySchemes`.
 
-By default the document has every schema file. Where public and private APIs share the application, define one for each (gem after version 0.2.0):
+By default the document has every schema file. Where public and private APIs share the application, define one for each (version 0.3.0 or later of the gem):
 
 ```ruby
 config.document :public do |doc|

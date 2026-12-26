@@ -7,11 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 
 - `action_controller_openapi:export` writes the schema files, their routes and the document to one directory, for a frontend in another repository. `NPM_PACKAGE_NAME` and `NPM_PACKAGE_VERSION` make it an npm package
 - `config.document` defines several documents by their controllers, such as a public and a private API's. A mount of `DocumentPage::Engine` takes one with `defaults: { document: :public }`, and `precompile` and `export` with `DOCUMENT=public`
 - The generated document tags each operation with its controller path, unless its schema file has `tags`. Redoc groups its menu by them, and code generators their classes
+- The TypeScript content mapper exports the `examples` of a schema file, typed, for tests. `tsc` reports one that doesn't fit its schema, so existing examples may give new errors
 
 ### Changed
 
