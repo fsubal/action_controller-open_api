@@ -31,7 +31,7 @@ Set up `web/` as in SKILL.md; `api/` needs no `package.json`. Then:
 
 ## Two repositories
 
-`export` writes everything the frontend needs to one directory, in the layout above (gem after version 0.2.0):
+`export` writes everything the frontend needs to one directory, in the layout above (version 0.3.0 or later of the gem):
 
 ```sh
 bin/rails action_controller_openapi:export                  # to tmp/openapi

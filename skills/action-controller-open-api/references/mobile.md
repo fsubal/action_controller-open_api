@@ -5,7 +5,7 @@ An app gets a client generated from `openapi.json`. It needs neither the npm pac
 - **Types are checked at run time.** Swift and Kotlin decode JSON into the types, so one property that doesn't fit fails the whole response.
 - **Released apps stay in use.** Nobody can fix the copy on a user's phone, so the API must keep serving clients generated months ago.
 
-This was tried in December 2026 with [Swift OpenAPI Generator](https://github.com/apple/swift-openapi-generator) 1.10.4 and [OpenAPI Generator](https://openapi-generator.tech/) 7.29.0. Other versions may differ: look at the generated code. The names below need a version of the gem after 0.2.0; before, set `operationId` in each schema file.
+This was tried in December 2026 with [Swift OpenAPI Generator](https://github.com/apple/swift-openapi-generator) 1.10.4 and [OpenAPI Generator](https://openapi-generator.tech/) 7.29.0. Other versions may differ: look at the generated code. The names below need version 0.3.0 or later of the gem; before, set `operationId` in each schema file.
 
 ## Write schemas that both decode
 

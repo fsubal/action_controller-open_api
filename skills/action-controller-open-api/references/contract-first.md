@@ -38,7 +38,7 @@ npx @redocly/cli lint tmp/openapi/openapi.json
 - The linter reports unknown keys, `nullable`, and examples that don't fit their schema.
 - Stop at the first failure. When `export` fails, the `openapi.json` of an earlier run may still be there to be linted.
 - An action with no route is left out of the document, so the linter never sees it. `routes:check` only warns: `no route leads to users#show`.
-- `export` needs a version of the gem after 0.2.0. Before that, `precompile` writes the document to `public/openapi/`, which must not be deployed if the API isn't public.
+- `export` needs version 0.3.0 or later of the gem. Before that, `precompile` writes the document to `public/openapi/`, which must not be deployed if the API isn't public.
 - The linter sends usage data unless `REDOCLY_TELEMETRY=off`.
 
 ## 2. Hand it over
@@ -110,7 +110,7 @@ end
 
 ## 3. Frontend: against the examples
 
-Importing `examples` needs a version of the npm package after 0.2.0. For a test, give the client a `fetch`:
+Importing `examples` needs version 0.3.0 or later of the npm package. For a test, give the client a `fetch`:
 
 ```ts
 import usersShow, { examples } from "@acme/api-schemas/app/views/users/show.schema.yaml";
