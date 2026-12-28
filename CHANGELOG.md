@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `action_controller_openapi:schema:check` compares schemas that name a model, with `x-model: User`, with its table. It fails where a column can be null and its property can't, or where their types don't fit, and warns about enums that differ. `x-column` in a property names another column, or with `false` leaves it unchecked. The generated document and the export leave out both keys
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

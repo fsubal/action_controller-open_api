@@ -41,7 +41,7 @@ module ActionController
           route = inspector.find_route(entry[:controller_path], entry[:action_name])
           next unless route
 
-          schema = PartialSchemas.load(entry[:path], entry[:controller_path])
+          schema = ModelAnnotations.strip(PartialSchemas.load(entry[:path], entry[:controller_path]))
           [route, schema, entry] if schema
         end
         # Before any default, which must not take one that a later file has.

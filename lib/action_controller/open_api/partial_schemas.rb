@@ -28,7 +28,11 @@ module ActionController
         @view_path = Pathname(@path.dirname.to_s.delete_suffix(controller_path)).cleanpath
         @defs = {}
         @names = {}
+        @definition_files = {}
       end
+
+      # Once loaded, the partial that each of the added `$defs` is from.
+      attr_reader :definition_files
 
       def load
         operation = SchemaFile.parse(@path)
@@ -175,10 +179,12 @@ module ActionController
       end
 
       def add(name, path, schema)
+        @definition_files[name] = path
         return @defs[name] = schema unless schema.is_a?(Hash)
 
         own = schema["$defs"].is_a?(Hash) ? schema["$defs"] : {}
         source = Source.new(path, own.keys.to_h { |key| [key, reserve("#{name}_#{key}")] })
+        source.names.each_value { |own_name| @definition_files[own_name] = path }
         @defs[name] = rewrite(schema.except("$defs"), source)
         own.each { |key, definition| @defs[source.names[key]] = rewrite(definition, source) }
       end

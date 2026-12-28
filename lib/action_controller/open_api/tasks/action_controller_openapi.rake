@@ -1,5 +1,22 @@
 namespace :action_controller_openapi do
   namespace :schema do
+    desc "Compare the schemas that name a model (x-model: User) with its table, and fail e.g. where a column can be null and its property can't"
+    task check: :environment do
+      check = ActionController::OpenApi::ModelCheck.new(
+        root: Rails.root,
+        view_paths: ActionController::Base.view_paths.map(&:to_path)
+      )
+      [*check.errors, *check.warnings].each { |issue| warn issue }
+
+      if check.any?
+        summary = "Errors: #{check.errors.size}, warnings: #{check.warnings.size}. " \
+                  "Properties compared with a column: #{check.checked_count}, not checked: #{check.unchecked_count}"
+        check.errors.any? ? abort(summary) : puts(summary)
+      else
+        puts "Nothing to check: no schema that an action uses has x-model"
+      end
+    end
+
     desc "Extract response JSON Schema from a schema file (e.g. action_controller_openapi:schema:response[items/show] or [items/show,200])"
     task :response, [:action_path, :status] => :environment do |_t, args|
       action_path = args[:action_path]

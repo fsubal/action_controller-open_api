@@ -70,6 +70,7 @@ $defs:
 - Name an array in the query `ids`, not `ids[]`, and send it as `ids[]=1&ids[]=2`. The client and the generated document add the brackets.
 - **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
 - `$ref` reaches `#/$defs/<name>` in the same file, and partials. **To share a schema between files, make it a partial** (version 0.2.0 or later of both the gem and the npm package): `app/views/users/_user.schema.yaml` holds the schema itself, with `$defs` of its own if needed, and others refer to it by relative path with the extension, `$ref: "./_user.schema.yaml"` or `"../users/_user.schema.yaml"`. No `#/…` may follow the path. In TypeScript, `import type { Schema as User } from "../views/users/_user.schema.yaml"` gives its type.
+- **Name the model with `x-model: User`** beside a schema's `properties`, and `bin/rails action_controller_openapi:schema:check` fails where a column can be null and its property can't, or where the types don't fit (after version 0.3.0 of the gem). It needs a migrated database. In a property, `x-column: created_at` names its column where that differs, and `x-column: false` skips it, for a view that converts the value. Fix the schema or the column before reaching for `false`. Neither key is published.
 - **Write `examples` for the frontend's tests**, beside `schema` under a media type: `examples: { admin: { value: {…} } }`. TypeScript imports them, typed: `import usersShow, { examples } from "….schema.yaml"`, then `examples.responses[200].admin` or `examples.body.<name>`. A lone `example` is named `default`. This needs version 0.3.0 or later of the npm package.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans as values, and plain strings as keys.
 - **Write `required: true` in `requestBody`** where the action needs a body. Without it, a request with no body at all passes, and `body` is optional in TypeScript.
@@ -235,6 +236,7 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | Rails still validates against the old schema | Code reloading is off in this environment: restart the server |
 | `… which the schema does not declare` | The request or response is in a media type missing from `content`; see [monolith.md](references/monolith.md#actions-that-also-serve-html) |
 | `The response has status …, which the schema does not declare` | Add the status to `responses` |
+| `… can be null, but the schema doesn't allow null` | `schema:check` found a nullable column: write `type: [string, "null"]`, or make the column `NOT NULL` |
 | A blank documentation page | The browser's console says why: the CDN or `precompile`'s inline script is blocked, the hash doesn't match, or `redoc_js_source` is Redoc 2 or on an origin without CORS headers |
 | An empty 500 response | A `rescue_from` for `ResponseValidationError` doesn't `render` |
 | `UnexpectedStatusError` | The status isn't declared, e.g. a 401 or 422 from a `before_action` |

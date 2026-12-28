@@ -48,6 +48,16 @@ RSpec.describe ActionController::OpenApi::SchemaExport do
     expect(written.slice(*schemas.keys)).to eq(schemas.transform_values(&:b))
   end
 
+  it "leaves the names of models out of the schema files and the document" do
+    create_file("app/views/users/_user.schema.yaml", "x-model: User # our class\ntype: object # ユーザー\n")
+    create_file("app/views/users/show.schema.yaml", "responses: { 200: { content: { application/json: { schema: { $ref: ./_user.schema.yaml } } } } }")
+    files = export.files
+
+    expect(files["app/views/users/_user.schema.yaml"].b).to eq "type: object # ユーザー\n".b
+    expect(JSON.parse(files["openapi.json"]).dig("components", "schemas")).to eq("users_user" => { "type" => "object" })
+    expect(files.values.map(&:b)).to all(satisfy { |content| !content.include?("x-model") })
+  end
+
   it "has the routes of the application, not those in its routes file" do
     create_file("app/views/users/show.schema.yaml", "{}")
     create_file("app/views/users/orphan.schema.yaml", "{}")

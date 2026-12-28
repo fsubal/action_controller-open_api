@@ -10,8 +10,7 @@ module ActionController
 
       module_function
 
-      def parse(path)
-        content = path.read
+      def parse(path, content = path.read)
         case path.extname
         when ".json"
           JSON.parse(content)

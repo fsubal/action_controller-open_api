@@ -30,6 +30,8 @@ lib/action_controller/open_api/
 ├── action_parameter.rb     # Keeps what the schema declares of the request's values (used by openapi_body_params / openapi_query_params)
 ├── route_inspector.rb      # Maps controller#action → OpenAPI path + method
 ├── route_exporter.rb       # Writes schema file → path + method for the TypeScript client
+├── model_annotations.rb    # Leaves x-model and x-column out of what is published
+├── model_check.rb          # Compares schemas that have x-model with the model's columns
 ├── definitions.rb          # Finds the $defs that a schema refers to
 ├── component_schemas.rb    # Turns the $defs of all files into components/schemas
 ├── document.rb             # One of several documents (config.document), limited to some controllers

@@ -162,6 +162,47 @@ responses:
 - In the generated document, the partial is the component `users_user`, and its `Role` is `users_user_Role`. Where a `discriminator` chooses between partials, give it a `mapping`.
 - The gem doesn't connect a partial's schema to its view. `json.partial! "users/user"` needs a `$ref` of its own in the schema file.
 
+#### Check schemas against the database
+
+Name a schema's model with `x-model`, in a partial or anywhere else in an operation:
+
+```yaml
+# app/views/users/_user.schema.yaml
+x-model: User
+type: object
+required: [id, name]
+properties:
+  id: { type: integer }
+  name: { type: string } # but users.name can be NULL
+```
+
+```bash
+bin/rails action_controller_openapi:schema:check
+```
+
+```text
+error: app/views/users/_user.schema.yaml: name: users.name can be null, but the schema doesn't allow null. Allow it, or make the column NOT NULL
+```
+
+It reads the tables, so run it where the database is migrated, such as in CI beside the tests. What it finds depends on where an action uses the schema:
+
+| Used in | Finding | |
+|---|---|---|
+| A response | The column can be null and the property can't | Error |
+| A response | The property's type doesn't fit the column's | Error |
+| A response | The property lacks a value of the model's `enum` | Warning |
+| A request | The property can be null and the column is `NOT NULL` | Warning |
+| A request | The property has a value that the model's `enum` doesn't | Warning |
+
+Only errors make the task fail. An `x-model` that is not a model with a table is an error too.
+
+- A property with no column of its name, or whose reader the model overrides (`def name = super || "-"`), is not checked. The last line of the output counts those.
+- `x-column: created_at` in a property names its column, e.g. for `createdAt`. **`x-column: false` leaves the property unchecked**, for a view that converts the value.
+- A presence validation doesn't count, as older rows and `update_column` get around it. Make the column `NOT NULL`, or write `x-column: false`.
+- A decimal may be a string, as Rails renders it, or a number. Columns such as `json` and serialized ones are only checked for null.
+- A partial that no action refers to is not checked.
+- The generated document and the [export](#export-for-another-repository) leave out both keys.
+
 ### 2. Enable request and response validation
 
 These methods are automatically included in all controllers (no `include` needed). Actions without a matching schema file are skipped, so it is safe to enable them on `ApplicationController`.

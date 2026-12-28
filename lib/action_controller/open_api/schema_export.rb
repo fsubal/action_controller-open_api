@@ -60,11 +60,11 @@ module ActionController
 
       private
 
-      # Partials too, and every file as it was written.
+      # Partials too, and every file as it was written, but for the names of models.
       def schema_files
         files = schema_paths.to_h { |path| [path.relative_path_from(@root).to_s, path] }
         # An engine's own views, which are not the application's to hand over.
-        files.reject { |file, _| file.start_with?("../") }.sort.to_h.transform_values(&:binread)
+        files.reject { |file, _| file.start_with?("../") }.sort.to_h.transform_values { |path| ModelAnnotations.strip_text(path, path.binread) }
       end
 
       # Of some controllers, only the partials they refer to: another may be private.
