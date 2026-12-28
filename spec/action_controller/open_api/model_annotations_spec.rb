@@ -7,12 +7,14 @@ RSpec.describe ActionController::OpenApi::ModelAnnotations do
         "x-model" => "User",
         "properties" => { "x-model" => { "type" => "string", "x-column" => false } },
         "items" => [{ "x-model" => "Item" }],
+        "discriminator" => { "propertyName" => "kind", "mapping" => { "x-model" => "#/$defs/A" } },
         "example" => { "x-model" => "data" }
       }
 
       expect(described_class.strip(schema)).to eq(
         "properties" => { "x-model" => { "type" => "string" } },
         "items" => [{}],
+        "discriminator" => { "propertyName" => "kind", "mapping" => { "x-model" => "#/$defs/A" } },
         "example" => { "x-model" => "data" }
       )
     end

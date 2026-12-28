@@ -12,15 +12,15 @@ module ActionController
 
       module_function
 
-      # `value`, an operation or a schema, without them. A property or a header may have
-      # such a name, and an example such a key, which stay.
+      # `value`, an operation or a schema, without them. A property, a header or a value in
+      # a discriminator's mapping may have such a name, and an example such a key, which stay.
       def strip(value)
         case value
         when Hash
           value.except(*KEYS).to_h do |key, child|
             stripped =
               case Definitions.kind_of(key, child)
-              when :literal then child
+              when :literal, :discriminator then child
               when :named then child.transform_values { |member| strip(member) }
               else strip(child)
               end
