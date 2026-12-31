@@ -200,7 +200,7 @@ The responses in [`_responses.schema.yaml`](https://github.com/fsubal/action_con
 - The file must be a `.schema.yaml`, `.schema.yml` or `.schema.jsonc`.
 - You can import its `Responses`, and its `examples` as those of an operation: `examples.responses[401]`. An operation's own `examples` leave them out.
 - Vite, Vitest and webpack follow its changes. So does tsc where `app/views` is in, or above, the directory of the tsconfig. Elsewhere, restart `tsc --watch` and the editor.
-- Outside of an `app/views`, it is looked for in all directories above.
+- Outside of an `app/views`, it is looked for in all directories above, and Vite may need a restart to notice a new one.
 
 ## Limits
 

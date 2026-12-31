@@ -158,30 +158,33 @@ for (const [name, directory] of Object.entries({ "above the views": ".", "beside
 
 type ViteServer = { transformRequest(url: string): Promise<{ code: string } | null>; close(): Promise<void> };
 
-test("Vite's dev server follows the common responses, from outside its root", { timeout: 30_000 }, async (t) => {
-  const { root, write } = project(t, { [show]: "responses: { 200: {} }\n", "app/frontend/main.js": "" });
-  const { createServer } = (await import(pathToFileURL(join(modules, "vite/dist/node/index.js")).href)) as { createServer(config: object): Promise<ViteServer> };
-  const server = await createServer({ configFile: false, root: join(root, "app/frontend"), logLevel: "silent", server: { middlewareMode: true, ws: false }, plugins: [vite()] });
-  t.after(() => server.close());
-  const becomes = async (expected: string) => {
-    for (let tries = 0; ; tries++) {
-      const { code } = (await server.transformRequest(`/@fs${join(root, show)}`))!;
-      const found = /"responses":\{([^}]*)\}/.exec(code)?.[1];
-      if (found === expected) return;
-      assert.ok(tries < 100, `still ${found}, not ${expected}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  };
-  await becomes('"200":"none"');
-  // The watcher takes a moment to begin, and reports nothing written before that.
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-  write(common, "401: {}\n");
-  await becomes('"200":"none","401":"none"');
-  write(common, withError("string"));
-  await becomes('"200":"none","401":"json"');
-  rmSync(join(root, common));
-  await becomes('"200":"none"');
-});
+// Vite watches by other means on macOS than elsewhere, which can be had there too.
+for (const [name, watch] of Object.entries({ "as it does here": {}, "as it does on Linux": { useFsEvents: false, usePolling: false } })) {
+  test(`Vite's dev server follows the common responses from outside its root, watching ${name}`, { timeout: 30_000 }, async (t) => {
+    const { root, write } = project(t, { [show]: "responses: { 200: {} }\n", "app/frontend/main.js": "" });
+    const { createServer } = (await import(pathToFileURL(join(modules, "vite/dist/node/index.js")).href)) as { createServer(config: object): Promise<ViteServer> };
+    const server = await createServer({ configFile: false, root: join(root, "app/frontend"), logLevel: "silent", server: { middlewareMode: true, ws: false, watch }, plugins: [vite()] });
+    t.after(() => server.close());
+    const becomes = async (expected: string) => {
+      for (let tries = 0; ; tries++) {
+        const { code } = (await server.transformRequest(`/@fs${join(root, show)}`))!;
+        const found = /"responses":\{([^}]*)\}/.exec(code)?.[1];
+        if (found === expected) return;
+        assert.ok(tries < 100, `still ${found}, not ${expected}`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    };
+    await becomes('"200":"none"');
+    // The watcher takes a moment to begin, and reports nothing written before that.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    write(common, "401: {}\n");
+    await becomes('"200":"none","401":"none"');
+    write(common, withError("string"));
+    await becomes('"200":"none","401":"json"');
+    rmSync(join(root, common));
+    await becomes('"200":"none"');
+  });
+}
 
 /** What a build prints without common responses, once there are some, and once they have changed. */
 function across(t: TestContext, files: Record<string, string>, ...args: string[]) {

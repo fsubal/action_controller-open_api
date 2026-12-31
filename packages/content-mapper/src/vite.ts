@@ -3,7 +3,7 @@
 // Vitest, which keeps modules on disk across runs by the text of their own file alone.
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
-import { commonResponsesFiles, isCommonResponses } from "./common-files.ts";
+import { commonResponsesFiles, commonResponsesWatched, isCommonResponses } from "./common-files.ts";
 import { claims } from "./kit/run.ts";
 import kit from "./kit/vite.ts";
 import { ROUTES_FILE, routesFiles } from "./routes.ts";
@@ -24,12 +24,11 @@ export default function contentMapper() {
     },
     async load(this: { addWatchFile?(path: string): void } | void, id: string) {
       if (claims(id)) {
-        for (const { paths, text } of [routesFiles(dirname(id)), commonResponsesFiles(id)]) {
-          if (text !== undefined) this?.addWatchFile?.(paths.at(-1)!);
-          // Nor may the file exist yet, or a nearer one: Vite watches no missing file outside its root.
-          // Where there is no `config` directory either, the watcher would take the one above it whole.
-          server?.watcher.add(paths.filter((path) => existsSync(dirname(path))));
-        }
+        const routes = routesFiles(dirname(id));
+        for (const { paths, text } of [routes, commonResponsesFiles(id)]) if (text !== undefined) this?.addWatchFile?.(paths.at(-1)!);
+        // Nor may the file exist yet, or a nearer one: Vite watches no missing file outside its root.
+        // Where there is no `config` directory either, the watcher would take the one above it whole.
+        server?.watcher.add([...routes.paths.filter((path) => existsSync(dirname(path))), ...commonResponsesWatched(id)]);
       }
       return plugin.load(id);
     },

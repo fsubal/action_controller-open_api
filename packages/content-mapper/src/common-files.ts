@@ -34,6 +34,18 @@ export function commonResponsesFiles(file: string): { paths: string[]; text: str
   }
 }
 
+/**
+ * What Vite's watcher has to be given to notice that the common responses for `file` appear. Except
+ * on macOS it follows only one missing file in each directory, and there are several names for this
+ * one, so it gets the whole `app/views`. Elsewhere, where that might be the whole disk, it gets the
+ * files, and may miss a new one.
+ */
+export function commonResponsesWatched(file: string): string[] {
+  const depth = viewDepth(file);
+  if (depth === Infinity) return commonResponsesFiles(file).paths;
+  return [join(dirname(file), ...Array<string>(depth).fill(".."))];
+}
+
 /** Every place below the nearest `app/views` above `directory` where there may be some, and the texts of those that exist. */
 export function commonResponsesIn(directory: string): { paths: string[]; texts: [path: string, text: string][] } {
   for (let root = directory; ; root = dirname(root)) {
