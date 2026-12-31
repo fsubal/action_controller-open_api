@@ -705,7 +705,7 @@ The TypeScript client can then [infer each endpoint's route](https://github.com/
 
 ## Versioning
 
-From 1.0.0, the gem follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): what is listed here changes incompatibly only in a new major version. Before 1.0.0 a minor version may do so, and [CHANGELOG.md](https://github.com/fsubal/action_controller-open_api/blob/main/CHANGELOG.md) marks each case as breaking.
+The gem follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): what is listed here changes incompatibly only in a new major version. Versions before 1.0.0 made no such promise, and [CHANGELOG.md](https://github.com/fsubal/action_controller-open_api/blob/main/CHANGELOG.md) marks what they broke.
 
 | | Stays the same | May change at any time |
 | --- | --- | --- |

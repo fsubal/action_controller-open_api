@@ -1,6 +1,6 @@
 module ActionController
   module OpenApi
     # The version of the gem.
-    VERSION = "0.5.0"
+    VERSION = "1.0.0"
   end
 end

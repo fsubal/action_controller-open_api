@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
+From this version on, the gem promises [what stays the same](https://github.com/fsubal/action_controller-open_api#versioning). An app that works with 0.5.0 needs no changes. From an older version, follow [UPGRADING.md](https://github.com/fsubal/action_controller-open_api/blob/main/UPGRADING.md).
+
 ### Added
 
-- [UPGRADING.md](https://github.com/fsubal/action_controller-open_api/blob/main/UPGRADING.md) has the steps from each older version to 0.5.0, also from those before 0.1.0
-- The README's [Versioning](https://github.com/fsubal/action_controller-open_api#versioning) says what stays the same from 1.0.0 on
+- [UPGRADING.md](https://github.com/fsubal/action_controller-open_api/blob/main/UPGRADING.md) has the steps from each older version, also from those before 0.1.0
+- The README's [Versioning](https://github.com/fsubal/action_controller-open_api#versioning) says what changes only in a new major version, and which changes a minor one may have
 - `action_controller_openapi:check` warns with `reserved-name` of partials named `_parameters`, `_headers` or `_securitySchemes`. They still work, but a later version may give these names a meaning of their own, as `_responses` has
 
 ### Changed
