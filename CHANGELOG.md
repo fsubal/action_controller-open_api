@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-31
+
+### Added
+
+- The API has documentation at https://www.rubydoc.info/gems/action_controller-open_api, with types and examples. Internal classes are left out of it
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
