@@ -122,7 +122,7 @@ Others may be old mistakes that nothing reported. A `path-parameter` error can b
 `check` doesn't report these:
 
 - **A request without a body passes unless `requestBody` has `required: true`.** Before 0.1.0 it was validated as `{}`. Add it where the action needs a body
-- **A form is refused if the schema declares only JSON**, and a type such as `text/plain`, or a body without a `Content-Type`, if it declares JSON or a form but not that type. Declare `application/x-www-form-urlencoded` or `multipart/form-data` if clients send forms. JSON that isn't declared is still validated, against the schema of another JSON type or of the form, as is one type of form against the other's
+- **A body in a media type that the schema doesn't declare is mostly refused**, as is one without a `Content-Type`. Declare `application/x-www-form-urlencoded` or `multipart/form-data` if clients send forms. Two are still validated instead: JSON, against the schema of another JSON type or of a form, and a form, against that of another form type if the schema declares no JSON
 - **A `400` that you declared already may not have the shape of a validation error.** If a `rescue_from` renders `e.validation_errors`, its entries are objects, while an action's own `400` may have strings in the same place. A response from `rescue_from` isn't validated, so nothing tells you. Declare both, such as `items: { type: [object, string] }`
 
 ## 7. Update the configuration
