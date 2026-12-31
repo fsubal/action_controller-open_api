@@ -11,7 +11,7 @@ module ActionController
         # partial, which has a schema and no operation. Each file is reported once per
         # process, since development looks files up on every request.
         def warn_underscored(path)
-          return if @warned[path.to_s] || !operation?(path)
+          return if @warned[path.to_s] || CommonResponses.file?(path) || !operation?(path)
 
           @warned[path.to_s] = true
           warn "[action_controller-open_api] Ignored #{path}: an operation's schema file has no leading underscore. " \

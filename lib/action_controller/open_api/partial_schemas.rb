@@ -20,9 +20,13 @@ module ActionController
         new(path, controller_path).load
       end
 
-      # The paths of the partials that the file refers to, also through each other.
+      # The paths of the common responses and the partials that the file needs, also through each other.
       def self.paths(path, controller_path)
-        new(path, controller_path).tap(&:load).paths
+        paths = new(path, controller_path).tap(&:load).paths
+        return paths unless paths.any? { |file| CommonResponses.file?(file) }
+
+        # The content mapper reads the whole file, with the responses that the operation has itself.
+        (paths + new(path, controller_path).tap { |common| common.with_common({ "responses" => {} }) }.paths).uniq
       end
 
       # Raises what an operation that refers to the partial would, for one that none refers to.
@@ -30,10 +34,16 @@ module ActionController
         new(Pathname(path.to_s).dirname.join("operation"), controller_path).check(Pathname(path.to_s).cleanpath)
       end
 
+      # The same for common responses.
+      def self.check_common(path, controller_path)
+        new(Pathname(path.to_s).dirname.join("operation"), controller_path).with_common({ "responses" => {} })
+      end
+
       def initialize(path, controller_path)
         @path = Pathname(path.to_s).cleanpath
         @view_path = Pathname(@path.dirname.to_s.delete_suffix(controller_path)).cleanpath
         @defs = {}
+        @taken = []
         @names = {}
       end
 
@@ -41,21 +51,37 @@ module ActionController
         operation = SchemaFile.parse(@path)
         return operation unless operation.is_a?(Hash)
 
-        refuse_refs(operation)
+        refuse_refs(operation, @path)
         Subschemas.of_operation(operation).map(&:first).each { |schema| refuse_ruby_patterns(schema, @path) }
         @taken = definition_names(operation)
         source = Source.new(@path, @taken.to_h { |name| [name, name] })
-        bundled = rewrite_operation(operation, source)
-        @defs.empty? ? operation : bundled.merge("$defs" => (bundled["$defs"] || {}).merge(@defs))
+        bundled = with_common(rewrite_operation(operation, source))
+        @defs.empty? ? bundled : bundled.merge("$defs" => (bundled["$defs"] || {}).merge(@defs))
       end
 
       def check(partial)
-        @taken = []
         name_of(partial, partial.basename.to_s, Source.new(partial))
       end
 
       def paths
-        @names.keys
+        [*@common, *@names.keys]
+      end
+
+      # Validation passes any status of an operation without `responses`. Adding some would
+      # make all others an error, so it gets none.
+      def with_common(operation)
+        return operation unless operation["responses"].is_a?(Hash) && (@common = CommonResponses.find(@path.dirname, @view_path))
+
+        responses = CommonResponses.parse(@common)
+        refuse_refs({ "responses" => responses }, @common)
+        Subschemas.of_operation("responses" => responses).map(&:first).each do |schema|
+          refuse_definitions(schema)
+          refuse_ruby_patterns(schema, @common)
+        end
+
+        missing = CommonResponses.missing_from(operation["responses"], responses)
+        added = missing.transform_values { |response| rewrite_operation(response, Source.new(@common, {})) }
+        operation.merge("responses" => operation["responses"].merge(added))
       end
 
       private
@@ -73,12 +99,18 @@ module ActionController
 
       # Nothing resolves a `$ref` outside of a schema, so validation would skip the
       # parameter, body or response without a word.
-      def refuse_refs(operation)
+      def refuse_refs(operation, path)
         Subschemas.parts(operation).map(&:first).each do |part|
           next unless part["$ref"].is_a?(String)
 
-          invalid!(Source.new(@path), part["$ref"], "only a schema can be a reference, not a whole parameter, body or response")
+          invalid!(Source.new(path), part["$ref"], "only a schema can be a reference, not a whole parameter, body or response")
         end
+      end
+
+      def refuse_definitions(schema)
+        return unless schema.is_a?(Hash) && schema.key?("$defs")
+
+        raise InvalidSchemaFileError.new(@common, "a schema here can have no $defs. Make each a partial, and refer to it")
       end
 
       # json_schemer would raise it only once a value is validated, without the file's name.
@@ -202,6 +234,8 @@ module ActionController
       # The definition that the partial at `path` is, which this adds the first time.
       def name_of(path, ref, source)
         return @names[path] if @names.key?(path)
+
+        invalid!(source, ref, "#{path} holds common responses, not a schema") if CommonResponses.file?(path)
 
         schema = SchemaFile.parse(path)
         if SchemaFile.operation?(schema)

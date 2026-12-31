@@ -1,0 +1,27 @@
+{
+  "applied": [
+    { "name": "to every operation below", "files": { "api/_responses.schema.yaml": "401: {}\n" }, "responses": { "200": {} }, "statuses": ["200", "401"] },
+    { "name": "from the operation's own directory", "files": { "api/users/_responses.schema.jsonc": "{ \"401\": {} }" }, "responses": { "200": {} }, "statuses": ["200", "401"] },
+    { "name": "from the nearest file only", "files": { "_responses.schema.yaml": "500: {}\n", "api/_responses.schema.yaml": "401: {}\n" }, "responses": { "200": {} }, "statuses": ["200", "401"] },
+    { "name": "not where the nearest has none", "files": { "_responses.schema.yaml": "401: {}\n", "api/users/_responses.schema.yaml": "{}\n" }, "responses": { "200": {} }, "statuses": ["200"] },
+    { "name": "not from beside the directory", "files": { "api/items/_responses.schema.yaml": "401: {}\n" }, "responses": { "200": {} }, "statuses": ["200"] },
+    { "name": "first from jsonc, then yaml, then yml", "files": { "api/_responses.schema.yml": "403: {}\n", "api/_responses.schema.yaml": "402: {}\n", "api/_responses.schema.jsonc": "{ \"401\": {} }" }, "responses": { "200": {} }, "statuses": ["200", "401"] },
+    { "name": "but for the operation's own class", "files": { "_responses.schema.yaml": "401: {}\n500: {}\n" }, "responses": { "200": {}, "4XX": {} }, "statuses": ["200", "4XX", "500"] },
+    { "name": "but for the operation's own default", "files": { "_responses.schema.yaml": "401: {}\ndefault: {}\n" }, "responses": { "200": {}, "default": {} }, "statuses": ["200", "default"] },
+    { "name": "with a class beside the operation's own status", "files": { "_responses.schema.yaml": "4XX: {}\n" }, "responses": { "200": {}, "404": {} }, "statuses": ["200", "404", "4XX"] },
+    { "name": "with extensions and a status without a value", "files": { "_responses.schema.yaml": "x-note: { a: 1 }\n401:\n" }, "responses": { "200": {} }, "statuses": ["200", "401"] },
+    { "name": "to an operation that declares no status", "files": { "_responses.schema.yaml": "401: {}\n" }, "responses": {}, "statuses": ["401"] }
+  ],
+  "rejected": [
+    { "name": "a schema", "content": { "type": "object" } },
+    { "name": "responses below a key", "content": { "responses": { "401": {} } } },
+    { "name": "a list", "content": [] },
+    { "name": "a status in lower case", "content": { "4xx": {} } },
+    { "name": "a response that is no object", "content": { "401": "Unauthorized" } }
+  ],
+  "rejected_schemas": [
+    { "name": "a definition of the operation", "schema": { "$ref": "#/$defs/Error" } },
+    { "name": "definitions of its own", "schema": { "$ref": "#/$defs/Error", "$defs": { "Error": {} } } },
+    { "name": "an $id", "schema": { "$id": "urn:example:error" } }
+  ]
+}

@@ -58,11 +58,12 @@ RSpec.describe ActionController::OpenApi::SchemaCheck do
 
   it "finds nothing wrong with correct files" do
     write_schema("items/show.schema.yaml", { "parameters" => [path_parameter("id")] }.merge(responses("$ref" => "./_item.schema.yaml")))
+    write_schema("_responses.schema.yaml", { "400" => { "content" => { "application/json" => { "schema" => { "$ref" => "./items/_item.schema.yaml" } } } } })
     write_schema("items/_item.schema.yaml", { "type" => "object", "required" => ["id"], "properties" => { "id" => { "type" => "integer", "x-ui" => { "color" => 1 } } } })
 
     expect(problems).to be_empty
     expect(check).not_to be_failed
-    expect(check.files.size).to eq 2
+    expect(check.files.size).to eq 3
   end
 
   describe "invalid-file" do
@@ -250,6 +251,55 @@ RSpec.describe ActionController::OpenApi::SchemaCheck do
       configuration.document(:public) { |document| document.controllers = ["api"] }
 
       expect(summary(except: [])).to eq [["api/users/index.schema.{json,jsonc,yaml,yml}", "missing-schema", ""]]
+    end
+  end
+
+  describe "common responses" do
+    it "says where their schemas are wrong, once" do
+      write_schema("items/index.schema.yaml", { "responses" => {} })
+      write_schema("_responses.schema.yaml", { "401" => { "content" => { "application/json" => { "schema" => { "nullable" => true, "items" => { "$ref" => "#/$defs/Error" } } } } } })
+
+      pointer = "/401/content/application~1json/schema"
+      expect(summary).to eq [["_responses.schema.yaml", "unknown-keyword", "#{pointer}/nullable"], ["_responses.schema.yaml", "unresolved-ref", "#{pointer}/items/$ref"]]
+    end
+
+    it "reports a file that holds something else, though no operation is below" do
+      write_schema("a/_responses.schema.yaml", { "type" => "object" })
+      write_schema("b/_responses.schema.yaml", { "responses" => { "401" => {} } })
+      write_schema("c/_responses.schema.yaml", { "4xx" => {} })
+
+      expect(summary).to eq [
+        ["a/_responses.schema.yaml", "file-name-mismatch", ""], ["b/_responses.schema.yaml", "file-name-mismatch", ""], ["c/_responses.schema.yaml", "invalid-file", ""]
+      ]
+    end
+
+    it "says so once where operations are below" do
+      %w[index create].each { |action| write_schema("items/#{action}.schema.yaml", { "responses" => {} }) }
+      write_schema("_responses.schema.yaml", { "type" => "object" })
+
+      expect(summary).to eq [["_responses.schema.yaml", "file-name-mismatch", ""]]
+    end
+  end
+
+  describe "undeclared-400" do
+    before { write_schema("items/create.schema.yaml", { "requestBody" => { "content" => {} }, "responses" => { "201" => {} } }) }
+
+    it "warns of an operation that takes a body" do
+      expect(summary).to eq [["items/create.schema.yaml", "undeclared-400", "/responses"]]
+      expect(check).not_to be_failed
+    end
+
+    it "accepts the status as a common response" do
+      write_schema("_responses.schema.yaml", { "4XX" => {} })
+
+      expect(problems).to be_empty
+    end
+
+    it "accepts one that takes nothing, or declares no responses" do
+      write_schema("items/create.schema.yaml", { "requestBody" => { "content" => {} } })
+      write_schema("items/index.schema.yaml", { "parameters" => [], "responses" => { "200" => {} } })
+
+      expect(problems).to be_empty
     end
   end
 

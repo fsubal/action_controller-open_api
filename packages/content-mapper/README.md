@@ -193,6 +193,15 @@ import type { Schema as User } from "../views/users/_user.schema.yaml";
 - It must be in the same `app/views` as the file that refers to it. In any other view path only the gem checks this.
 - Where the partial doesn't exist, tsc reports `Cannot find module './_user.schema.yaml'` at the top of the file that refers to it. A bundler doesn't notice, and the gem raises when it reads the operation.
 
+## Common responses
+
+The responses in [`_responses.schema.yaml`](https://github.com/fsubal/action_controller-open_api#declare-responses-for-many-actions) belong to every operation in its directory and below, so `fromOperation` has them too. It needs a version after 0.4.0 of the gem and after 0.3.0 of the npm package: update both together, as an older one ignores the file.
+
+- The file must be a `.schema.yaml`, `.schema.yml` or `.schema.jsonc`.
+- You can import its `Responses`, and its `examples` as those of an operation: `examples.responses[401]`. An operation's own `examples` leave them out.
+- Vite, Vitest and webpack follow its changes. So does tsc where `app/views` is in, or above, the directory of the tsconfig. Elsewhere, restart `tsc --watch` and the editor.
+- Outside of an `app/views`, it is looked for in all directories above, and Vite may need a restart to notice a new one.
+
 ## Limits
 
 - With `module: nodenext`, the `package.json` nearest the views needs `"type": "module"`. Without it TypeScript takes the schema files for CommonJS, and the default import is the whole module. `moduleResolution: bundler` has no such need.

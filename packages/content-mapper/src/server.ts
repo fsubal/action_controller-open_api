@@ -1,10 +1,11 @@
 // The process tsc starts. It is the kit's (`kit/server.ts`) but for `openProject`, which tells tsc
-// about the routes file, so that an editor or `--watch` transforms the schema files again when it
+// about the routes file and the common responses, so that an editor or `--watch` transforms the schema files again when it
 // changes, and for the mappings of a module, which place a type error in an example. The kit has no
 // place for either, and stays as it was copied: carry its changes over here.
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { commonResponsesFiles, commonResponsesIn } from "./common-files.ts";
 import type { MappedResult } from "./emit.ts";
 import type { Diagnostic } from "./kit/define.ts";
 import { claims, javascript, mapper } from "./kit/run.ts";
@@ -25,10 +26,12 @@ serve({
     // tsc names no schema files here, so what to watch is searched for from the tsconfig.
     const { paths, text } = routesFiles(dirname(configFileName));
     const built = builtFiles(configFileName, compilerOptions ?? {});
-    // Of the files tsc may keep from its last build, the routes each one has now.
+    const common = commonResponsesIn(dirname(configFileName));
+    // Of the files tsc may keep from its last build, the routes and common responses each one has now.
     const routes = built?.map((file) => routesFiles(dirname(file))).map((found) => [found.paths.at(-1), found.text ?? null]);
-    const identity = JSON.stringify([paths.at(-1), text ?? null, routes ?? randomUUID()]);
-    return { configIdentity: createHash("sha256").update(identity).digest("hex"), watchedFiles: paths };
+    const builtCommon = built?.map(commonResponsesFiles).map((found) => [found.paths.at(-1), found.text ?? null]);
+    const identity = JSON.stringify([paths.at(-1), text ?? null, routes ?? randomUUID(), common.texts, builtCommon ?? null]);
+    return { configIdentity: createHash("sha256").update(identity).digest("hex"), watchedFiles: [...paths, ...common.paths] };
   },
   async transform(params) {
     const { fileName, content } = params as { fileName: string; content: string };

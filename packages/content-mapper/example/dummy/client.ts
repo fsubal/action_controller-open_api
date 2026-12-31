@@ -21,11 +21,17 @@ assert.equal(missing.data.error satisfies string, "Not found");
 const created = await unwrap(createItem({ body: { name: "New" } }));
 assert.equal(created.name satisfies string, "New");
 
+// The 400 is declared for all operations, in app/views/_responses.schema.yaml.
+const invalid = await createItem({ body: { name: 1 as unknown as string } });
+assert.ok(invalid.status === 400);
+assert.equal(invalid.data.errors[0]?.pointer satisfies string | undefined, "/name");
+
 try {
   await unwrap(getItem({ path: { id: 999 } }));
   assert.fail("unwrap must throw");
 } catch (error) {
   assert.ok(getItem.isError(error));
+  assert.ok(error.status === 404);
   assert.equal(error.data.error satisfies string, "Not found");
   assert.equal(createItem.isError(error), false);
 }

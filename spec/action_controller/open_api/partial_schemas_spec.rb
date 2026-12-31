@@ -238,4 +238,87 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
       it("rejects #{ref}") { expect { load(operation({ "$ref" => ref })) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError) }
     end
   end
+
+  describe "common responses" do
+    def common(schema)
+      { "401" => { "content" => { "application/json" => { "schema" => schema } } } }
+    end
+
+    fixtures = JSON.parse(File.read(File.expand_path("../../fixtures/common_responses/cases.json", __dir__)))
+
+    fixtures["applied"].each do |fixture|
+      it "adds them #{fixture["name"]}, as the content mapper does" do
+        fixture["files"].each { |file, content| write(file, content) }
+
+        expect(load({ "responses" => fixture["responses"] }, "api/users/show.schema.json")["responses"].keys).to eq fixture["statuses"]
+      end
+    end
+
+    fixtures["rejected"].each do |fixture|
+      it "rejects #{fixture["name"]}, as the content mapper does" do
+        path = write("users/_responses.schema.json", fixture["content"])
+
+        expect { load({ "responses" => {} }) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError, /#{path}/)
+      end
+    end
+
+    fixtures["rejected_schemas"].each do |fixture|
+      it "rejects a schema with #{fixture["name"]}, as the content mapper does" do
+        path = write("users/_responses.schema.json", common(fixture["schema"]))
+
+        expect { load({ "responses" => {}, "$defs" => { "Error" => {} } }) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError, /#{path}/)
+      end
+    end
+
+    it "resolves partials from their own file, and shares them with the operation" do
+      write("shared/_error.schema.yaml", { "type" => "object" })
+      write("_responses.schema.yaml", common("$ref" => "./shared/_error.schema.yaml"))
+
+      loaded = load(operation({ "$ref" => "../shared/_error.schema.yaml" }))
+      expect(loaded["$defs"]).to eq("shared_error" => { "type" => "object" })
+      expect(loaded.dig("responses", "401", "content", "application/json", "schema")).to eq schema_of(loaded)
+    end
+
+    it "keeps the operation's own response" do
+      write("_responses.schema.yaml", common({ "type" => "object" }))
+
+      expect(load({ "responses" => { "401" => { "description" => "Own" } } })).to eq("responses" => { "401" => { "description" => "Own" } })
+    end
+
+    it "adds none to an operation without responses, of which validation passes all" do
+      write("_responses.schema.yaml", common(true))
+
+      expect(load({ "summary" => "Begun" })).to eq("summary" => "Begun")
+    end
+
+    it "refuses a whole response as a reference, and a pattern that isn't a JavaScript one" do
+      write("_responses.schema.yaml", { "401" => { "$ref" => "./_error.schema.yaml" } })
+      expect { load({ "responses" => {} }) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError, /only a schema can be a reference/)
+
+      write("_responses.schema.yaml", common({ "pattern" => "\\A" }))
+      expect { load({ "responses" => {} }) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError, /_responses.*JavaScript/)
+    end
+
+    it "is no partial to refer to" do
+      write("users/_responses.schema.yaml", {})
+
+      expect { load(operation({ "$ref" => "./_responses.schema.yaml" })) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError, /holds common responses/)
+    end
+
+    it "is among the files that the operation needs" do
+      file = write("_responses.schema.yaml", common("$ref" => "./_error.schema.yaml"))
+      error = write("_error.schema.yaml", {})
+
+      expect(described_class.paths(write("users/show.schema.json", { "responses" => {} }), "users")).to eq [file, error]
+    end
+
+    it "is among them with the partials of responses that the operation has itself, as TypeScript reads the whole file" do
+      file = write("_responses.schema.yaml", common("$ref" => "./_error.schema.yaml"))
+      error = write("_error.schema.yaml", { "$ref" => "./_detail.schema.yaml" })
+      detail = write("_detail.schema.yaml", {})
+
+      expect(described_class.paths(write("users/show.schema.json", { "responses" => { "401" => {} } }), "users")).to eq [file, error, detail]
+      expect(described_class.paths(write("users/index.schema.json", { "summary" => "Begun" }), "users")).to be_empty
+    end
+  end
 end
