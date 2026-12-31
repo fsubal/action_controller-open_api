@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `action_controller_openapi:check` looks for mistakes that validation passes over, such as misspelt keywords, path parameters that no route has, files whose name doesn't fit what they hold, and generated files that are out of date. It fails if there are errors, for CI, and `FORMAT=json` prints them for other programs
+
 ## [0.4.0] - 2026-12-31
 
 ### Added

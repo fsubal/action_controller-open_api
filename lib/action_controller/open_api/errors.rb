@@ -78,7 +78,12 @@ module ActionController
     # The message names the file.
     class InvalidSchemaFileError < Error
       # @api private
+      attr_reader :path, :reason
+
+      # @api private
       def initialize(path, reason)
+        @path = path
+        @reason = reason
         super("Could not read the schema file #{path}: #{reason}")
       end
     end

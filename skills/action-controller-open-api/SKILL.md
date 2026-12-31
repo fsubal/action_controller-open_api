@@ -131,6 +131,16 @@ For a frontend in another repository, `bin/rails action_controller_openapi:expor
 
 A route under an optional segment, such as `scope "(:locale)"`, is skipped with a warning, as is an action routed inside a mounted engine. Of an action's several routes, the one whose `{names}` are the schema's path parameters is taken; where more than one fits, there is a type error. For these, write the path and method yourself: `fromOperation("/users/{id}", "GET", usersShow)`.
 
+## Check the schema files
+
+After writing or changing them, and in CI (a version of the gem after 0.4.0):
+
+```sh
+bin/rails action_controller_openapi:check   # FORMAT=json for a list to parse
+```
+
+It finds what validation ignores: misspelt keywords, `nullable`, path parameters that no route has, a file whose name doesn't fit what it holds, and generated files that are out of date. **Fix every error.** Warnings don't fail it: `no-route` and `missing-schema` are normal while the schema is ahead of the code, or behind it.
+
 ## The documentation page
 
 Optional. `mount ActionController::OpenApi::DocumentPage::Engine, at: "/openapi"` serves it, and `bin/rails action_controller_openapi:precompile` writes it to `public/openapi/`. Neither adds authentication. With both at `/openapi`, the written files hide the engine and go stale: write them only where you deploy. API-only Rails needs nothing more. `config.info` and `config.security_schemes` set the document's `info` and `components/securitySchemes`.

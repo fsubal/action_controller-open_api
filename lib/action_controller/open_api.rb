@@ -10,6 +10,7 @@ require "action_controller/open_api/errors"
 require "action_controller/open_api/schema_file"
 require "action_controller/open_api/schema_file/jsonc"
 require "action_controller/open_api/schema_finder"
+require "action_controller/open_api/subschemas"
 require "action_controller/open_api/partial_schemas"
 require "action_controller/open_api/schema_resolver"
 require "action_controller/open_api/route_inspector"
@@ -29,6 +30,8 @@ require "action_controller/open_api/document"
 require "action_controller/open_api/document_builder"
 require "action_controller/open_api/static_page"
 require "action_controller/open_api/schema_export"
+require "action_controller/open_api/schema_check"
+require "action_controller/open_api/schema_check/report"
 require "action_controller/open_api/railtie" if defined?(Rails::Railtie)
 
 module ActionController

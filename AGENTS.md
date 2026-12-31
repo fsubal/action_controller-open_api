@@ -25,6 +25,7 @@ lib/action_controller/open_api/
 ├── schema_resolver.rb      # Parses and caches schema files
 ├── media_type.rb           # Matches a media type against an OpenAPI content object
 ├── request_body.rb         # Reads the body's values, for validation and openapi_body_params alike
+├── subschemas.rb           # Walks the schemas in an operation or a schema, with JSON Pointers
 ├── applicable_schemas.rb   # Collects what $ref, allOf, anyOf and oneOf say about one value
 ├── parameter_coercion.rb   # Converts strings of URLs and forms to their schema's types
 ├── schema_validator.rb     # Validates a value with json_schemer; makes the entries of validation_errors
@@ -39,11 +40,12 @@ lib/action_controller/open_api/
 ├── document_builder.rb     # Assembles full OpenAPI 3.1 document
 ├── static_page.rb          # Redoc and the document as one HTML file
 ├── schema_export.rb        # Writes schema files, routes and document to a directory for another repository
+├── schema_check.rb         # Finds mistakes in schema files, routes and generated files (schema_check/report.rb prints them)
 ├── errors.rb               # RequestValidationError, ResponseValidationError
 ├── test_helper.rb          # Framework-agnostic test assertion (Minitest + RSpec)
 ├── rspec.rb                # RSpec matcher wrapper + auto-include for request specs
 ├── document_page/          # Mountable Rails Engine serving Redoc UI
-└── tasks/                  # Rake tasks: static document, routes, export
+└── tasks/                  # Rake tasks: check, static document, routes, export
 ```
 
 Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema via `SchemaResolver` → `SchemaFinder`, then runs `RequestValidator#validate!` before yielding and `ResponseValidator#validate!` after. `validate_request_by_openapi_schema!` and `validate_response_by_openapi_schema!` do one side each.
