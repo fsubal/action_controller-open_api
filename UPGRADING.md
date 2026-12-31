@@ -119,14 +119,26 @@ Fix every error. Expect `stale-document` until step 8. The [README](README.md#ch
 
 Others may be old mistakes that nothing reported. A `path-parameter` error can be a bug in the controller as well: if the route has `{design_id}` and the action reads `params[:id]`, it finds nothing.
 
-`check` doesn't report these two:
+`check` doesn't report these:
 
 - **A request without a body passes unless `requestBody` has `required: true`.** Before 0.1.0 it was validated as `{}`. Add it where the action needs a body
 - **A body in a media type that the schema doesn't declare is refused**, as is one without a `Content-Type`. Declare `application/x-www-form-urlencoded` or `multipart/form-data` if clients send forms
+- **A `400` that you declared already may not have the shape of a validation error.** If a `rescue_from` renders `e.validation_errors`, its entries are objects, while an action's own `400` may have strings in the same place. A response from `rescue_from` isn't validated, so nothing tells you. Declare both, such as `items: { type: [object, string] }`
 
 ## 7. Update the configuration
 
 `config.redoc_js_source` no longer takes `:vendored` or `:cdn`. Remove the line for the default, Redoc 3 from a CDN, or see [Redoc's JavaScript](README.md#redocs-javascript) to host the file yourself. Redoc 2 doesn't work.
+
+If a schema file has `security`, define what it refers to. The document left `security` out before 0.1.0 and has it now, so without this it refers to nothing, which `check` doesn't report:
+
+```ruby
+# config/initializers/openapi.rb
+ActionController::OpenApi.configure do |config|
+  config.security_schemes = {
+    "bearerAuth" => { "type" => "http", "scheme" => "bearer" } # for security: [{ bearerAuth: [] }]
+  }
+end
+```
 
 ## 8. Write the generated files again
 
