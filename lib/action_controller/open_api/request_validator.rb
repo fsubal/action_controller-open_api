@@ -85,19 +85,27 @@ module ActionController
         []
       end
 
-      # A media type that is not declared is still validated, as JSON if that is
-      # declared. The client chooses it, so skipping would let any client avoid validation.
+      # JSON and forms that are not declared are still validated. The client chooses the
+      # type, so skipping would let any client avoid validation. Any other is refused:
+      # the action would find no values in it. Reading it as JSON instead would also let
+      # another site's page send it with the user's cookies, as browsers ask the server
+      # (CORS) before they send JSON, but not before text/plain or a body without a type.
       def validate_undeclared_body(request, content)
         json_schema = MediaType.json_schema(content)
         form_schema = MediaType.form_schema(content)
+        return [] unless json_schema || form_schema
 
-        if json_schema
-          validate_json_body(request, json_schema)
-        elsif form_schema
-          validate_form_body(request, form_schema)
-        else
-          []
-        end
+        json = MediaType.json?(request.media_type)
+        return undeclared_media_type(request) unless json || (!json_schema && MediaType.form?(request.media_type))
+
+        json_schema ? validate_json_body(request, json_schema) : validate_form_body(request, form_schema)
+      end
+
+      def undeclared_media_type(request)
+        media_type = request.media_type
+        return [{ "error" => "Request body has no Content-Type" }] if media_type.to_s.empty?
+
+        [{ "error" => "Request body is #{media_type}, which the schema does not declare" }]
       end
 
       # Rails may have read a form's body already, which then looks empty. A form
@@ -113,26 +121,19 @@ module ActionController
       end
 
       def validate_json_body(request, json_schema)
-        if MediaType.form?(request.media_type)
-          return [{ "error" => "Request body is #{request.media_type}, which the schema does not declare" }]
-        end
-
-        raw = request.body.read
-        request.body.rewind
-        validate_with_json_schemer(JSON.parse(raw), json_schema)
+        validate_with_json_schemer(RequestBody.values(request), json_schema)
       rescue JSON::ParserError => e
-        [{ "error" => invalid_json_message(request.media_type, e) }]
-      end
-
-      def invalid_json_message(media_type, error)
-        message = "Invalid JSON in request body: #{error.message}"
-        return message if media_type.to_s.empty? || MediaType.json?(media_type)
-
-        "#{message} (the request is #{media_type}, which the schema does not declare)"
+        invalid_json(e)
       end
 
       def validate_form_body(request, form_schema)
-        validate_with_json_schemer(coerce(request.request_parameters, form_schema), form_schema)
+        validate_with_json_schemer(coerce(RequestBody.values(request), form_schema), form_schema)
+      rescue JSON::ParserError => e
+        invalid_json(e)
+      end
+
+      def invalid_json(error)
+        [{ "error" => "Invalid JSON in request body: #{error.message}" }]
       end
 
       def coerce(value, schema)
@@ -147,8 +148,9 @@ module ActionController
       def validate_with_json_schemer(data, schema)
         schemer_schema = @defs.empty? ? schema : schema.merge("$defs" => defs_for(schema))
         # OpenAPI 3.1 schemas are JSON Schema 2020-12. Named here, so that an
-        # application's own `JSONSchemer.configure` doesn't change the dialect.
-        schemer = JSONSchemer.schema(schemer_schema, meta_schema: JSONSchemer.draft202012)
+        # application's own `JSONSchemer.configure` doesn't change the dialect. A `pattern`
+        # is a JavaScript one, where `^` and `$` are the ends of the string, not of a line.
+        schemer = JSONSchemer.schema(schemer_schema, meta_schema: JSONSchemer.draft202012, regexp_resolver: "ecma")
         schemer.validate(data).map do |error|
           { "error" => error["error"] || error["type"], "details" => error }
         end

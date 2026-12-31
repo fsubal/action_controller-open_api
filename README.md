@@ -124,6 +124,7 @@ For actions that accept a request body (such as `create` or `update`):
 
 A few notes on writing schemas:
 
+- **Regular expressions:** `pattern` is a JavaScript regular expression, as OpenAPI says, so `^` and `$` are the start and end of the whole string, not of a line. Ruby's `\A` and `\z` are an error.
 - **Reusable definitions:** You can put shared schemas under `$defs` at the top level of a file and reference them with `"$ref": "#/$defs/Item"`. To use a schema in several files, make it a [partial](#share-schemas-between-files).
 - **YAML syntax:** YAML files are parsed as YAML 1.1. Unquoted mapping keys such as `200:`, `no:`, and `on:` are kept as strings automatically. Unquoted YAML *values* like `yes`, `no`, `on`, and `off` are parsed as booleans. YAML aliases (`*name`) and unquoted dates are not supported.
 
@@ -154,6 +155,7 @@ responses:
         schema: { $ref: "./_user.schema.yaml" }
 ```
 
+- Only a schema can be a `$ref`. A whole parameter, request body or response can't, and raises `InvalidSchemaFileError`. Refer to a partial from the `schema` inside it.
 - Write the path with its extension, such as `../users/_user.schema.yaml` from another directory. The two files may be in different formats.
 - A partial is referred to as a whole: `./_user.schema.yaml#/$defs/Role` is an error. Give `Role` a partial of its own instead.
 - `#/$defs/...` in a partial means the partial's own `$defs`. Partials may refer to each other, and to themselves.
@@ -220,7 +222,7 @@ How a request or response body is validated depends on whether its media type is
 | | Declared in `content` | Not declared in `content` |
 | --- | --- | --- |
 | **Response** | JSON (including `+json`) is validated against its own schema; other types are skipped | Raises `ResponseValidationError`, unless the client explicitly requested that media type |
-| **Request body** | JSON (including `+json`), `multipart/form-data`, and `application/x-www-form-urlencoded` are validated against their own schema if one is defined; other types are skipped | Validated as the declared JSON schema (or else as the declared form schema), so sending a form to a JSON endpoint raises |
+| **Request body** | JSON (including `+json`), `multipart/form-data`, and `application/x-www-form-urlencoded` are validated against their own schema if one is defined; other types are skipped | JSON is validated against the declared JSON schema (or else the form schema). Any other type raises, such as a form or `text/plain` sent to a JSON endpoint, as does a body without a `Content-Type` |
 
 In practice:
 
@@ -280,6 +282,8 @@ end
 - **Path parameters are in neither.** Read them from `params` (for example, `Item.new(user_id: params[:user_id], **openapi_body_params)`).
 - **Values come from the request, not from `params`,** so a path `id` never stands in for one in the body. Changes that a `before_action` makes to `params` are not reflected either.
 - Follows the schema to any depth, including arrays of arrays, arrays of free-form objects, and recursive schemas (such as a comment with nested replies).
+- **A body that is an array** gives an array: `openapi_body_params.each { |attributes| Item.create!(attributes) }`. A body that is a lone string or number is not supported.
+- **The copy that `wrap_parameters` adds** (`{"name": "a"}` also as `{"item": {"name": "a"}}`) is not included, so you can leave Rails' default on.
 - **Undeclared keys are dropped,** and so are values whose shape differs from the schema, such as a hash where it declares an array. `config.action_controller.action_on_unpermitted_parameters` applies to both, as it does to `permit`. At the top level of the body only declared `properties` are kept, even if the schema has `additionalProperties`.
 
 ### 4. Handle validation errors
@@ -289,7 +293,7 @@ All exceptions raised by the gem inherit from `ActionController::OpenApi::Error`
 - `ActionController::OpenApi::RequestValidationError` — invalid parameters or request body (exposes `#validation_errors` and `#unsafe_details`)
 - `ActionController::OpenApi::ResponseValidationError` — response body does not match the schema, or its status/media type is undeclared (exposes `#validation_errors` and `#unsafe_details`)
 - `ActionController::OpenApi::MissingSchemaError` — `openapi_body_params` or `openapi_query_params` was called for an action without a schema file
-- `ActionController::OpenApi::InvalidSchemaFileError` — a schema file could not be parsed (the message names the file)
+- `ActionController::OpenApi::InvalidSchemaFileError` — a schema file could not be parsed, or has a `$ref` or `pattern` that can't be used (the message names the file)
 
 Unless you rescue them, Rails responds to `RequestValidationError` with a `400` and to the others with a `500`. The `400` doesn't say what was wrong with the request, so rescue `RequestValidationError` to tell the client:
 

@@ -67,9 +67,10 @@ $defs:
 - **Schemas are OpenAPI 3.1** (JSON Schema 2020-12). Write `type: [string, "null"]`, not `nullable: true`, which is ignored, and `exclusiveMinimum: 0`, not `exclusiveMinimum: true`, which raises an `ArgumentError`.
 - Name the file after the action, with no leading underscore: `show`, not `_show`. A leading underscore makes a partial, and the gem ignores an operation in one, with a warning.
 - **List `required`.** A property that isn't in it is `T | undefined` in TypeScript, and Rails won't notice when it is missing.
+- **`pattern` is a JavaScript regular expression**: `^[a-z]+$`, never `\A[a-z]+\z`, which raises `InvalidSchemaFileError`.
 - Name an array in the query `ids`, not `ids[]`, and send it as `ids[]=1&ids[]=2`. The client and the generated document add the brackets.
 - **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
-- `$ref` reaches `#/$defs/<name>` in the same file, and partials. **To share a schema between files, make it a partial** (version 0.2.0 or later of both the gem and the npm package): `app/views/users/_user.schema.yaml` holds the schema itself, with `$defs` of its own if needed, and others refer to it by relative path with the extension, `$ref: "./_user.schema.yaml"` or `"../users/_user.schema.yaml"`. No `#/…` may follow the path. In TypeScript, `import type { Schema as User } from "../views/users/_user.schema.yaml"` gives its type.
+- `$ref` reaches `#/$defs/<name>` in the same file, and partials. **To share a schema between files, make it a partial** (version 0.2.0 or later of both the gem and the npm package): `app/views/users/_user.schema.yaml` holds the schema itself, with `$defs` of its own if needed, and others refer to it by relative path with the extension, `$ref: "./_user.schema.yaml"` or `"../users/_user.schema.yaml"`. No `#/…` may follow the path. Only a schema can be a `$ref`, not a whole parameter, `requestBody` or response. In TypeScript, `import type { Schema as User } from "../views/users/_user.schema.yaml"` gives its type.
 - **Write `examples` for the frontend's tests**, beside `schema` under a media type: `examples: { admin: { value: {…} } }`. TypeScript imports them, typed: `import usersShow, { examples } from "….schema.yaml"`, then `examples.responses[200].admin` or `examples.body.<name>`. A lone `example` is named `default`. This needs version 0.3.0 or later of the npm package.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans as values, and plain strings as keys.
 - **Write `required: true` in `requestBody`** where the action needs a body. Without it, a request with no body at all passes, and `body` is optional in TypeScript.
@@ -100,7 +101,7 @@ end
   ```
 
 - An undeclared status raises `ResponseValidationError`, also a 401 rendered by a `before_action` that is declared after the `around_action`. Exempt are 304 and non-JSON that the client requested, such as a page's redirect.
-- `openapi_body_params` permits the request body, for `user.update!(openapi_body_params)`, and `openapi_query_params` the query. Neither has path parameters: read those from `params[:user_id]`. Both read the request, so changes that a `before_action` makes to `params` don't show. Both follow the schema to any depth, also one that refers to itself.
+- `openapi_body_params` permits the request body, for `user.update!(openapi_body_params)`, and `openapi_query_params` the query. Where the schema declares the body as an array, `openapi_body_params` is one. Neither has path parameters: read those from `params[:user_id]`. Both read the request, so changes that a `before_action` makes to `params` don't show. Both follow the schema to any depth, also one that refers to itself.
 
 Tests are what keep the types true, since the client doesn't check responses at run time:
 
@@ -233,6 +234,7 @@ The `typescript` 7 package has no JavaScript compiler API, which many tools impo
 | Missing `parameters`, `body` on a schema import | It is a `.schema.json` |
 | `No loader is configured for ".yaml" files` | esbuild runs without the plugin |
 | Rails still validates against the old schema | Code reloading is off in this environment: restart the server |
+| `Request body has no Content-Type` | The client must send `Content-Type: application/json`, or the type that the schema declares |
 | `… which the schema does not declare` | The request or response is in a media type missing from `content`; see [monolith.md](references/monolith.md#actions-that-also-serve-html) |
 | `The response has status …, which the schema does not declare` | Add the status to `responses` |
 | A blank documentation page | The browser's console says why: the CDN or `precompile`'s inline script is blocked, the hash doesn't match, or `redoc_js_source` is Redoc 2 or on an origin without CORS headers |

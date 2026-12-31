@@ -360,6 +360,13 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
       expect_validation({ "type" => ["string", "null"] }, nil).not_to raise_error
     end
 
+    it "matches a pattern against the whole string, not against one of its lines" do
+      expect_validation({ "pattern" => "^[a-z]+$" }, "abc").not_to raise_error
+      ["abc\n<script>", "<script>\nabc", "abc\n"].each do |value|
+        expect_validation({ "pattern" => "^[a-z]+$" }, value).to raise_error(ActionController::OpenApi::ResponseValidationError)
+      end
+    end
+
     it "reads exclusiveMinimum as a number" do
       expect_validation({ "exclusiveMinimum" => 0 }, 1).not_to raise_error
       expect_validation({ "exclusiveMinimum" => 0 }, 0).to raise_error(ActionController::OpenApi::ResponseValidationError)

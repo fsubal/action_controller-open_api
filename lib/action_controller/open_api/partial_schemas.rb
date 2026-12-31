@@ -36,6 +36,7 @@ module ActionController
         operation = SchemaFile.parse(@path)
         return operation unless operation.is_a?(Hash)
 
+        refuse_refs(operation)
         @taken = definition_names(operation)
         source = Source.new(@path, @taken.to_h { |name| [name, name] })
         bundled = rewrite_operation(operation, source)
@@ -56,6 +57,20 @@ module ActionController
           own | value.values.flat_map { |child| definition_names(child) }
         when Array then value.flat_map { |child| definition_names(child) }
         else []
+        end
+      end
+
+      # Nothing resolves a `$ref` outside of a schema, so validation would skip the
+      # parameter, body or response without a word.
+      def refuse_refs(operation)
+        content_of = ->(part) { part.is_a?(Hash) && part["content"].is_a?(Hash) ? part["content"].values : [] }
+        responses = operation["responses"].is_a?(Hash) ? operation["responses"].values : []
+        bodies = [operation["requestBody"], *responses]
+
+        [*operation["parameters"], *bodies, *bodies.flat_map(&content_of)].each do |part|
+          next unless part.is_a?(Hash) && part["$ref"].is_a?(String)
+
+          invalid!(Source.new(@path), part["$ref"], "only a schema can be a reference, not a whole parameter, body or response")
         end
       end
 
@@ -97,7 +112,19 @@ module ActionController
         raise InvalidSchemaFileError.new(source.path, "$id #{schema["$id"].inspect}: a partial can have no $id, as it is referred to by its path")
       end
 
+      # json_schemer would raise it only once a value is validated, without the file's name.
+      def refuse_ruby_patterns(key, child, source)
+        patterns = { "pattern" => [child], "patternProperties" => child.is_a?(Hash) ? child.keys : [] }.fetch(key, [])
+        patterns.grep(String).each do |pattern|
+          JSONSchemer.schema({ "pattern" => pattern }, regexp_resolver: "ecma").validate("").to_a
+        rescue JSONSchemer::InvalidEcmaRegexp, RegexpError => e
+          raise InvalidSchemaFileError.new(source.path, "#{key} #{pattern.inspect} is not a JavaScript regular expression, " \
+                                                        "where ^ and $ are the ends of the string: #{e.message}")
+        end
+      end
+
       def rewrite_member(key, child, source)
+        refuse_ruby_patterns(key, child, source)
         case Definitions.kind_of(key, child)
         when :literal then child
         when :ref then rewrite_ref(child, source)

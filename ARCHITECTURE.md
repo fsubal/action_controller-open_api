@@ -59,6 +59,7 @@ All gem code lives under `lib/action_controller/open_api/`:
 | `schema_resolver.rb` | Wraps `SchemaFinder` and `SchemaFile` with optional caching keyed by controller path, action name, and view paths. |
 | `media_type.rb` | Matches a request or response media type against an OpenAPI `content` object (exact match first, then narrowest wildcard range such as `text/*` before `*/*`; handles `+json` subtypes and form types). |
 | `definitions.rb` | Resolves local `#/$defs/<name>` references (including percent-encoded names and JSON Pointer escapes), identifies where references can appear (skipping literal data like `const`/`enum`/`default`/`example`), and bundles required `$defs` into standalone schemas. |
+| `request_body.rb` | Reads the values of a request body for both `RequestValidator` and `openapi_body_params`. JSON is parsed from the raw body, since Rails adds the copy of `wrap_parameters` to `request_parameters`, moves an array to `_json`, and doesn't parse most `+json` types. |
 | `applicable_schemas.rb` | Recursively collects schemas that apply to the same value by following `$ref`, `allOf`, `anyOf`, and `oneOf`. |
 | `parameter_coercion.rb` | Coerces string values from URLs, headers, and forms into the `integer`, `number`, `boolean`, or `array` types required by the schema (leaving invalid strings intact for validation to reject). |
 | `request_validator.rb` | Validates `query`, `path`, `header`, and `cookie` parameters and the request body against JSON Schema 2020-12 via `json_schemer`. |
@@ -81,7 +82,7 @@ All gem code lives under `lib/action_controller/open_api/`:
 
 ### OpenAPI 3.1 and JSON Schema 2020-12
 
-Every validator calls `JSONSchemer.schema(schema, meta_schema: JSONSchemer.draft202012)` explicitly so that an application's global `JSONSchemer.configure` settings cannot accidentally switch the schema dialect. `DocumentBuilder` outputs `"openapi": "3.1.0"`.
+Every validator calls `JSONSchemer.schema(schema, meta_schema: JSONSchemer.draft202012, regexp_resolver: "ecma")` explicitly so that an application's global `JSONSchemer.configure` settings cannot accidentally switch the schema dialect. With `"ecma"`, `^` and `$` in a `pattern` are the ends of the string, not of a line. `PartialSchemas` refuses a pattern that isn't a JavaScript one when it loads the file, so that the error can name the file. `DocumentBuilder` outputs `"openapi": "3.1.0"`.
 
 ### Schema File Naming, Formats, and TypeScript Parity
 
@@ -101,7 +102,7 @@ Schema files sit beside view templates as `<action>.schema.{json,jsonc,yaml,yml}
 
 ### Media Types, Statuses, and Coercion
 
-- **Requests (`RequestValidator`):** A missing request body passes unless `requestBody.required` is `true` (for form media types, `content_length` is also checked because Rails may have already consumed `request.body`). If a media type is declared in `content`, JSON (including `+json`) and form bodies are validated against their schema; other declared types are skipped. Undeclared media types are **not** skipped—they are checked against the declared JSON schema (or else form schema) so a client cannot bypass validation by changing `Content-Type`.
+- **Requests (`RequestValidator`):** A missing request body passes unless `requestBody.required` is `true` (for form media types, `content_length` is also checked because Rails may have already consumed `request.body`). If a media type is declared in `content`, JSON (including `+json`) and form bodies are validated against their schema; other declared types are skipped. Undeclared media types are **not** skipped, so a client cannot bypass validation by changing `Content-Type`: JSON is checked against the declared JSON schema (or else the form schema), and any other type, or none, is refused. It is not read as JSON, because a browser sends `text/plain` or an untyped body across origins without a CORS preflight.
 - **String coercion (`ParameterCoercion`):** Because URLs, headers, and forms only carry strings, values are coerced to `integer`, `number`, `boolean`, or `array` according to the schema (following `$ref`, `allOf`, `anyOf`, `oneOf`, `const`, and `enum`). Invalid strings (including `0x1A`, `1_000`, `"1"`/`"0"` for booleans, or values disallowed by a string branch) are left unchanged for `json_schemer` to reject.
 - **Responses (`ResponseValidator`):** Undeclared statuses raise `ResponseValidationError`, except for `304`, a non-JSON response matching `request.formats`, or a bodyless response when a non-JSON page was requested. Wildcard `*/*` (the default of `fetch`) does **not** count as explicitly requesting HTML.
 - **Tests (`TestHelper::Assertion`):** Calls `ResponseValidator#validate!(response)` without `requested_formats`, so tests fail on every undeclared status (except `304`) and every undeclared media type regardless of `Accept`.

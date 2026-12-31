@@ -448,9 +448,25 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
       described_class.new({ "requestBody" => { "content" => content } }).validate!(req)
     end
 
-    it "raises on an undeclared media type, naming it" do
-      expect { validate(json_content, body: "name: test", media_type: "text/yaml") }
-        .to raise_error(ActionController::OpenApi::RequestValidationError, %r{Invalid JSON.*text/yaml})
+    it "raises on an undeclared media type, naming it, also if the body is valid JSON" do
+      form_content = { urlencoded => { "schema" => { "type" => "object" } } }
+
+      [json_content, form_content].each do |content|
+        expect { validate(content, body: '{"name": "test"}', media_type: "text/plain") }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, %r{text/plain.*not declare})
+        expect { validate(content, body: '{"name": "test"}', media_type: nil) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /no Content-Type/)
+      end
+    end
+
+    it "validates undeclared JSON against the schema of a form" do
+      content = { urlencoded => { "schema" => { "type" => "object", "required" => ["name"] } } }
+
+      expect { validate(content, body: '{"name": "test"}', media_type: "application/json") }.not_to raise_error
+      ["{}", "[]", "{"].each do |body|
+        expect { validate(content, body: body, media_type: "application/json") }
+          .to raise_error(ActionController::OpenApi::RequestValidationError)
+      end
     end
 
     it "raises on an undeclared form whose body Rails has already read" do
@@ -493,11 +509,9 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
         .to raise_error(ActionController::OpenApi::RequestValidationError, /title/)
     end
 
-    it "validates JSON, or a body without a media type, as JSON when a form is declared too" do
-      ["application/json", nil].each do |media_type|
-        expect { validate(json_content.merge(urlencoded => {}), body: "{}", media_type: media_type) }
-          .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
-      end
+    it "validates JSON as JSON when a form is declared too" do
+      expect { validate(json_content.merge(urlencoded => {}), body: "{}", media_type: "application/json") }
+        .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
     end
   end
 
@@ -600,6 +614,13 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
 
     it "accepts null for a type that includes it" do
       expect_validation({ "type" => ["string", "null"] }, nil).not_to raise_error
+    end
+
+    it "matches a pattern against the whole string, not against one of its lines" do
+      expect_validation({ "pattern" => "^[a-z]+$" }, "abc").not_to raise_error
+      ["abc\n<script>", "<script>\nabc", "abc\n"].each do |value|
+        expect_validation({ "pattern" => "^[a-z]+$" }, value).to raise_error(ActionController::OpenApi::RequestValidationError)
+      end
     end
 
     it "reads exclusiveMinimum as a number" do

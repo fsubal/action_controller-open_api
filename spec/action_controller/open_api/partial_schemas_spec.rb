@@ -81,10 +81,41 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
     expect(loaded["$defs"]).to eq("users_user2" => { "type" => "string" }, "users_user3" => { "type" => "integer" })
   end
 
-  it "leaves literals and references outside of schemas" do
+  it "leaves literals" do
     ref = { "$ref" => "./_none.schema.yaml" }
     content = operation({ "example" => ref, "properties" => { "default" => { "const" => ref } } })
-    content["responses"]["404"] = ref
+
+    expect(load(content)).to eq content
+  end
+
+  it "refuses a reference in place of a parameter, a body, a response or its content, which nothing resolves" do
+    ref = { "$ref" => "../shared/_error.schema.yaml" }
+    json = { "content" => { "application/json" => ref } }
+
+    [
+      { "parameters" => [ref] },
+      { "requestBody" => ref },
+      { "requestBody" => json },
+      { "responses" => { "404" => ref } },
+      { "responses" => { "404" => json } }
+    ].each do |content|
+      expect { load(content) }.to raise_error(
+        ActionController::OpenApi::InvalidSchemaFileError, %r{users/show\.schema\.json: \$ref "\.\./shared/_error\.schema\.yaml": only a schema}
+      )
+    end
+  end
+
+  it "refuses a pattern that is not a JavaScript one, naming the file it is in" do
+    [{ "pattern" => '\A[a-z]+\z' }, { "patternProperties" => { '\Ax-' => {} } }, { "pattern" => "(" }].each do |schema|
+      write("users/_name.schema.json", schema)
+
+      expect { load(operation({ "$ref" => "./_name.schema.json" })) }
+        .to raise_error(ActionController::OpenApi::InvalidSchemaFileError, %r{users/_name\.schema\.json: pattern.*JavaScript})
+    end
+  end
+
+  it "leaves a JavaScript pattern, and a property named pattern" do
+    content = operation({ "properties" => { "pattern" => { "pattern" => '^\p{L}+$' } }, "example" => { "pattern" => '\A' } })
 
     expect(load(content)).to eq content
   end
