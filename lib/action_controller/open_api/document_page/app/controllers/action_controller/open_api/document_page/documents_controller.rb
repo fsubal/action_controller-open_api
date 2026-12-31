@@ -1,6 +1,9 @@
 module ActionController
   module OpenApi
     module DocumentPage
+      # Serves the Redoc page and the document.
+      #
+      # @api private
       class DocumentsController < ::ActionController::Base
         before_action :set_document
 

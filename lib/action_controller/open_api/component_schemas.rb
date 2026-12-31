@@ -6,6 +6,8 @@ module ActionController
     # Files don't share definitions, so two may have a `User` each. Where those are
     # the same, along with all they refer to, they become one component. Where they
     # differ, the later one is named after its action: `users_show_User`.
+    #
+    # @api private
     class ComponentSchemas
       Component = Struct.new(:name, :source, :schema)
 

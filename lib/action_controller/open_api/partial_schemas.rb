@@ -7,6 +7,8 @@ module ActionController
     # The partials become `$defs` of the operation, named after their files
     # (`users/_user.schema.yaml` is `users_user`, and its own `Role` is
     # `users_user_Role`), so nothing else needs to know of them.
+    #
+    # @api private
     class PartialSchemas
       # A file, and the new names of its `$defs`.
       Source = Struct.new(:path, :names)

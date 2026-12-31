@@ -1,6 +1,8 @@
 module ActionController
   module OpenApi
     # Looks up a request's or response's media type in an OpenAPI `content` object.
+    #
+    # @api private
     module MediaType
       JSON = "application/json".freeze
       FORMS = ["multipart/form-data", "application/x-www-form-urlencoded"].freeze

@@ -6,7 +6,7 @@ A Rails gem that lets you place OpenAPI 3.1 operation schema files next to your 
 - **Derive Rails strong parameters** automatically with `openapi_body_params` and `openapi_query_params`
 - **Generate OpenAPI 3.1 documentation** (served live via Redoc or precompiled as static files)
 - **Verify responses in Minitest and RSpec** with built-in helpers
-- **Import schemas directly in TypeScript 7.1+** with no code generation (via the included [`packages/content-mapper`](packages/content-mapper) package)
+- **Import schemas directly in TypeScript 7.1+** with no code generation (via the included [`packages/content-mapper`](https://github.com/fsubal/action_controller-open_api/tree/main/packages/content-mapper) package)
 
 **Requirements:** Ruby 3.1+ and Rails 7.0+ (`railties`, `actionpack`, and `json_schemer >= 2.0`).
 
@@ -39,7 +39,7 @@ app/
       show.json.jbuilder      # your regular view template
 ```
 
-> **Tip:** If you plan to import your schemas from TypeScript using [`packages/content-mapper`](packages/content-mapper), use `.schema.yaml`, `.schema.yml`, or `.schema.jsonc` instead of `.schema.json`. TypeScript does not let content mappers claim `.json` files.
+> **Tip:** If you plan to import your schemas from TypeScript using [`packages/content-mapper`](https://github.com/fsubal/action_controller-open_api/tree/main/packages/content-mapper), use `.schema.yaml`, `.schema.yml`, or `.schema.jsonc` instead of `.schema.json`. TypeScript does not let content mappers claim `.json` files.
 
 Each file contains an [OpenAPI 3.1 Operation Object](https://spec.openapis.org/oas/v3.1.0#operation-object) describing parameters, request body, and responses. You do **not** need to write the URL path or HTTP method—those are inferred from your Rails routes.
 
@@ -512,9 +512,9 @@ NPM_PACKAGE_NAME=@acme/api-schemas NPM_PACKAGE_VERSION=1.3.0 bin/rails action_co
 npm publish ./tmp/openapi
 ```
 
-The task refuses a directory that isn't empty, so that deleted schemas don't stay in an export. Views of engines outside `Rails.root` are left out of the schema files and the routes. See [the skill's guide](skills/action-controller-open-api/references/api-only.md#two-repositories) for how to choose between these ways and set up CI.
+The task refuses a directory that isn't empty, so that deleted schemas don't stay in an export. Views of engines outside `Rails.root` are left out of the schema files and the routes. See [the skill's guide](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/references/api-only.md#two-repositories) for how to choose between these ways and set up CI.
 
-For iOS and Android apps, generate a client from `openapi.json`. [Another guide](skills/action-controller-open-api/references/mobile.md) has the generators' settings, the schemas that Swift and Kotlin can decode, and how to keep released apps working.
+For iOS and Android apps, generate a client from `openapi.json`. [Another guide](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/references/mobile.md) has the generators' settings, the schemas that Swift and Kotlin can decode, and how to keep released apps working.
 
 ### Inspecting operations and extracting JSON Schema
 
@@ -598,7 +598,7 @@ end
 
 ## TypeScript Integration
 
-The optional npm package [`action-controller-open-api`](packages/content-mapper) (`npm install action-controller-open-api`) uses TypeScript 7.1's content mapper feature so your frontend can import `.schema.yaml`, `.schema.yml`, and `.schema.jsonc` files directly as typed modules—with no code generation step—and call endpoints through a lightweight typed `fetch` client.
+The optional npm package [`action-controller-open-api`](https://github.com/fsubal/action_controller-open_api/tree/main/packages/content-mapper) (`npm install action-controller-open-api`) uses TypeScript 7.1's content mapper feature so your frontend can import `.schema.yaml`, `.schema.yml`, and `.schema.jsonc` files directly as typed modules—with no code generation step—and call endpoints through a lightweight typed `fetch` client.
 
 You can also export the path and HTTP method of each schema file to `config/openapi_routes.json`:
 
@@ -608,11 +608,11 @@ bin/rails action_controller_openapi:routes
 
 In CI, `bin/rails action_controller_openapi:routes:check` fails if the file is out of date.
 
-The TypeScript client can then [infer each endpoint's route](packages/content-mapper/README.md#paths-and-methods-from-the-routes) from that file instead of requiring you to repeat the path and method. Examples you write in a schema file can be [imported in your frontend tests](packages/content-mapper/README.md#examples-in-tests), typed by the schema. See [`packages/content-mapper/README.md`](packages/content-mapper/README.md) for setup details and limitations.
+The TypeScript client can then [infer each endpoint's route](https://github.com/fsubal/action_controller-open_api/blob/main/packages/content-mapper/README.md#paths-and-methods-from-the-routes) from that file instead of requiring you to repeat the path and method. Examples you write in a schema file can be [imported in your frontend tests](https://github.com/fsubal/action_controller-open_api/blob/main/packages/content-mapper/README.md#examples-in-tests), typed by the schema. See [`packages/content-mapper/README.md`](https://github.com/fsubal/action_controller-open_api/blob/main/packages/content-mapper/README.md) for setup details and limitations.
 
 ## Agent Skill
 
-[`skills/action-controller-open-api`](skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, [agreeing on schemas first](skills/action-controller-open-api/references/contract-first.md) when the frontend is in another repository, [generating clients for iOS and Android apps](skills/action-controller-open-api/references/mobile.md), configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
+[`skills/action-controller-open-api`](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, [agreeing on schemas first](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/references/contract-first.md) when the frontend is in another repository, [generating clients for iOS and Android apps](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/references/mobile.md), configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
 
 ## Development
 
@@ -637,7 +637,7 @@ npm ci && npm ci --prefix example
 npm test
 ```
 
-For an overview of how the gem is structured and how data flows through it, see [ARCHITECTURE.md](ARCHITECTURE.md).
+For an overview of how the gem is structured and how data flows through it, see [ARCHITECTURE.md](https://github.com/fsubal/action_controller-open_api/blob/main/ARCHITECTURE.md).
 
 ## Contributing
 

@@ -1,5 +1,8 @@
 module ActionController
   module OpenApi
+    # Finds, reads and caches the schema file of an action.
+    #
+    # @api private
     class SchemaResolver
       # With `cache: false`, schema files are read again on every call, so that
       # edited, added and removed files take effect without a restart.

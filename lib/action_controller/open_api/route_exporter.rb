@@ -3,6 +3,8 @@ module ActionController
     # Pairs each schema file with the routes of its action, for the TypeScript content mapper
     # (packages/content-mapper). A schema file is named by its path from the root, so the mapper
     # needs to know nothing of view paths or of how actions are named.
+    #
+    # @api private
     class RouteExporter
       FILE = "config/openapi_routes.json"
       # For a change that an older content mapper would misread. It ignores keys it doesn't know,

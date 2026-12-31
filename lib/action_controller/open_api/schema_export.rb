@@ -5,6 +5,8 @@ module ActionController
     # Everything that a frontend in another repository needs, as one directory to hand
     # over: the schema files, their routes and the document. The files keep their paths
     # from the root, which is how the TypeScript content mapper finds their routes.
+    #
+    # @api private
     class SchemaExport
       DOCUMENT = "openapi.json"
       PAGE = "index.html"

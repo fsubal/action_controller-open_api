@@ -2,6 +2,8 @@ module ActionController
   module OpenApi
     # Turns the strings of a URL, a header or a form into the types that their
     # schema expects. A string that isn't of the type is left for validation to refuse.
+    #
+    # @api private
     class ParameterCoercion
       INTEGER = /\A-?\d+\z/
       NUMBER = /\A-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\z/

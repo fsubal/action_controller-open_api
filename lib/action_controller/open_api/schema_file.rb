@@ -3,6 +3,8 @@ module ActionController
     # The schema file formats: JSON, JSONC (JSON with comments and trailing
     # commas, e.g. for TypeScript tooling that cannot claim `.json` files)
     # and YAML. Earlier extensions win when several exist for one action.
+    #
+    # @api private
     module SchemaFile
       EXTENSIONS = %w[.schema.json .schema.jsonc .schema.yaml .schema.yml].freeze
       GLOB = "*.schema.{json,jsonc,yaml,yml}".freeze

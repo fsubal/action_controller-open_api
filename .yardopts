@@ -1,0 +1,7 @@
+--markup markdown
+--title "ActionController::OpenApi"
+--hide-api private
+lib/**/*.rb
+-
+CHANGELOG.md
+MIT-LICENSE

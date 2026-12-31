@@ -1,5 +1,8 @@
 module ActionController
   module OpenApi
+    # Finds the schema files of actions in the view paths.
+    #
+    # @api private
     class SchemaFinder
       @warned = {}
 

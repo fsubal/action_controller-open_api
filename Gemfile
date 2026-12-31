@@ -11,6 +11,8 @@ end
 
 gem "rake"
 gem "puma"
+gem "redcarpet", require: false # renders the Markdown for yard
 gem "rubocop", require: false
 gem "rubocop-rake", require: false
 gem "rubocop-rspec", require: false
+gem "yard", require: false

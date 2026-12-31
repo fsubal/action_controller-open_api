@@ -1,5 +1,23 @@
 module ActionController
   module OpenApi
+    # What every controller has, without an `include`: callbacks that validate against the
+    # action's schema file, and strong parameters that are read from it.
+    #
+    # The methods are private, as they are for use inside of the controller.
+    #
+    # @example
+    #   class ItemsController < ApplicationController
+    #     around_action :validate_by_openapi_schema!
+    #
+    #     def index
+    #       render json: Item.where(openapi_query_params)
+    #     end
+    #
+    #     def create
+    #       item = Item.create!(openapi_body_params)
+    #       render json: item, status: :created
+    #     end
+    #   end
     module ControllerMethods
       extend ActiveSupport::Concern
 
@@ -9,19 +27,51 @@ module ActionController
 
       private
 
-      # For `around_action`: both of the below.
+      # Validates the request, runs the action, and validates the response. For `around_action`.
+      #
+      # An action without a schema file is not validated, so `ApplicationController` can have this.
+      #
+      # @example
+      #   around_action :validate_by_openapi_schema!
+      #
+      # @return [void]
+      # @raise [RequestValidationError] before the action runs
+      # @raise [ResponseValidationError] after it has run. See {#validate_response_by_openapi_schema!}
+      # @raise [InvalidSchemaFileError] if the schema file can't be read
+      # @!visibility public
       def validate_by_openapi_schema!
         validate_request_by_openapi_schema!
         yield
         validate_response_by_openapi_schema!
       end
 
-      # For `before_action`.
+      # Validates the parameters and the body of the request. For `before_action`.
+      #
+      # @example
+      #   before_action :validate_request_by_openapi_schema!
+      #
+      # @return [void]
+      # @raise [RequestValidationError] if the request doesn't match the schema
+      # @raise [InvalidSchemaFileError] if the schema file can't be read
+      # @!visibility public
       def validate_request_by_openapi_schema!
         RequestValidator.new(openapi_schema).validate!(request) if openapi_schema
       end
 
-      # For `after_action`.
+      # Validates the status, the media type and the body of the response. For `after_action`.
+      #
+      # The action has already run, and may have saved a record. If the response doesn't match,
+      # it is discarded and the status becomes 500, so that a `rescue_from` can render another.
+      #
+      # @example Validate responses only outside of production
+      #   before_action :validate_request_by_openapi_schema!
+      #   after_action :validate_response_by_openapi_schema!, unless: -> { Rails.env.production? }
+      #
+      # @return [void]
+      # @raise [ResponseValidationError] if the response doesn't match the schema, or the schema
+      #   doesn't declare its status or media type
+      # @raise [InvalidSchemaFileError] if the schema file can't be read
+      # @!visibility public
       def validate_response_by_openapi_schema!
         return unless openapi_schema
 
@@ -55,14 +105,37 @@ module ActionController
         )
       end
 
-      # What the schema's `requestBody` declares, for `item.update!(openapi_body_params)`.
+      # The properties that the schema's `requestBody` declares, as permitted parameters.
+      # Others are dropped, as `permit` does.
+      #
       # Read from the body alone: `params` also has the path and the query, and
       # the path's `id` would replace the body's there.
+      #
+      # This doesn't validate. Use it along with {#validate_request_by_openapi_schema!}.
+      #
+      # @example
+      #   item.update!(openapi_body_params)
+      #
+      # @return [ActionController::Parameters] permitted
+      # @raise [MissingSchemaError] if the action has no schema file
+      # @raise [InvalidSchemaFileError] if the schema file can't be read
+      # @!visibility public
       def openapi_body_params
         openapi_action_parameter.permit_body(request.request_parameters)
       end
 
-      # What the schema's `parameters` declare with `in: query`.
+      # The query parameters that the schema's `parameters` declare with `in: query`, as
+      # permitted parameters. Those in the path are not included: read them from `params`.
+      #
+      # This doesn't validate. Use it along with {#validate_request_by_openapi_schema!}.
+      #
+      # @example
+      #   Item.where(openapi_query_params)
+      #
+      # @return [ActionController::Parameters] permitted
+      # @raise [MissingSchemaError] if the action has no schema file
+      # @raise [InvalidSchemaFileError] if the schema file can't be read
+      # @!visibility public
       def openapi_query_params
         openapi_action_parameter.permit_query(request.query_parameters)
       end

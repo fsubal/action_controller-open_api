@@ -2,6 +2,8 @@ module ActionController
   module OpenApi
     # The schemas that say something about the same value: a schema, what it
     # refers to, and the members of its `allOf`, `anyOf` and `oneOf`.
+    #
+    # @api private
     class ApplicableSchemas
       def initialize(defs)
         @defs = defs

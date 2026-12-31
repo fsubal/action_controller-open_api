@@ -1,6 +1,8 @@
 module ActionController
   module OpenApi
     # The Redoc page as one HTML file, with the document in it.
+    #
+    # @api private
     class StaticPage
       # `document` is the OpenAPI document as JSON.
       def initialize(document)
