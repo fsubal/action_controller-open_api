@@ -11,7 +11,7 @@ Both use trusted publishing, so the repository holds no API key or token. A publ
 
 ## Choosing the version
 
-The README says [what stays the same](README.md#versioning). For the gem, from 1.0.0:
+The README says [what stays the same](README.md#versioning). For the gem:
 
 | The release has | Raise |
 |---|---|
@@ -19,7 +19,7 @@ The README says [what stays the same](README.md#versioning). For the gem, from 1
 | A feature, a new check (as a warning), a deprecation, **stricter** validation, an addition to the generated document, or a Ruby or Rails version dropped | Minor |
 | Only fixes that make nothing fail that passed | Patch |
 
-Before 1.0.0, and for the npm package, a breaking change raises the minor version. Mark it as **Breaking** in the changelog, and stricter validation as **Stricter**. If an app has to be changed for it, add the steps to `UPGRADING.md`.
+For the npm package, a breaking change raises the minor version until its 1.0.0. In either, mark a breaking change as **Breaking** in the changelog, and stricter validation as **Stricter**. If an app has to be changed for it, add the steps to `UPGRADING.md`.
 
 ## Each release
 

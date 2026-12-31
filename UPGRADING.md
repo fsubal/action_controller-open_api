@@ -1,6 +1,6 @@
 # Upgrading
 
-How to move an app to version 0.5.0 of the gem. [CHANGELOG.md](CHANGELOG.md) has every change with its reasons; this has what to do, in order.
+How to move an app to version 1.0.0 of the gem. [CHANGELOG.md](CHANGELOG.md) has every change with its reasons; this has what to do, in order.
 
 | You have | Do |
 | --- | --- |
@@ -8,6 +8,7 @@ How to move an app to version 0.5.0 of the gem. [CHANGELOG.md](CHANGELOG.md) has
 | 0.1.0 or 0.2.0 | Steps 1, 4, 5, 6, 8 and 9 |
 | 0.3.0 or 0.3.1 | Steps 1, 4, 5, 6 and 9 |
 | 0.4.0 | Steps 1, 5, 6 and 9. In step 5, only a partial named `_responses` is a change |
+| 0.5.0 | Step 1. Nothing else has to change |
 
 `Gemfile.lock` doesn't tell the first two rows apart, since the gem called itself 0.1.0 before its release too. You have one from before if your controllers call `openapi_params`, or your operations are in files such as `_show.schema.json`.
 
@@ -18,14 +19,14 @@ Run your tests first and keep the result, to compare with at the end. If you com
 It is on RubyGems, and needs Ruby 3.1 and Rails 7.0 or later:
 
 ```ruby
-gem "action_controller-open_api", "~> 0.5.0"
+gem "action_controller-open_api", "~> 1.0"
 ```
 
 ```bash
 bundle install
 ```
 
-If your `Gemfile` allowed 0.5.0 already, run `bundle update --conservative action_controller-open_api` instead. Without `--conservative`, Bundler also updates what the gem shares with Rails, and you can't tell which update broke something.
+If your `Gemfile` allowed 1.0.0 already, run `bundle update --conservative action_controller-open_api` instead. Without `--conservative`, Bundler also updates what the gem shares with Rails, and you can't tell which update broke something.
 
 A `path:` in the `Gemfile` takes whatever is in that directory. If the directory has moved on, the app has already changed versions without the rest of these steps.
 
