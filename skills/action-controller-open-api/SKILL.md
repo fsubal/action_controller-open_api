@@ -70,7 +70,7 @@ $defs:
 - **`pattern` is a JavaScript regular expression**: `^[a-z]+$`, never `\A[a-z]+\z`, which raises `InvalidSchemaFileError`.
 - Name an array in the query `ids`, not `ids[]`, and send it as `ids[]=1&ids[]=2`. The client and the generated document add the brackets.
 - **Declare every status the action returns**, errors included. On any other, validation and `conform_to_openapi_schema` fail, and the client rejects with `UnexpectedStatusError`. `4XX` and `default` work.
-- **Declare what a base controller renders once**, in `_responses.schema.yaml` (a version after 0.4.0 of the gem and after 0.3.0 of the npm package): `app/views/api/_responses.schema.yaml` holds `400: {…}` and `401: {…}`, as under `responses`, for every operation in the directory and below. An operation's own responses come first, only the nearest file counts, and its schemas can refer to partials but have no `$defs`.
+- **Declare what a base controller renders once**, in `_responses.schema.yaml` (version 0.5.0 or later of the gem and 0.4.0 or later of the npm package): `app/views/api/_responses.schema.yaml` holds `400: {…}` and `401: {…}`, as under `responses`, for every operation in the directory and below. An operation's own responses come first, only the nearest file counts, and its schemas can refer to partials but have no `$defs`.
 - `$ref` reaches `#/$defs/<name>` in the same file, and partials. **To share a schema between files, make it a partial** (version 0.2.0 or later of both the gem and the npm package): `app/views/users/_user.schema.yaml` holds the schema itself, with `$defs` of its own if needed, and others refer to it by relative path with the extension, `$ref: "./_user.schema.yaml"` or `"../users/_user.schema.yaml"`. No `#/…` may follow the path. Only a schema can be a `$ref`, not a whole parameter, `requestBody` or response. In TypeScript, `import type { Schema as User } from "../views/users/_user.schema.yaml"` gives its type.
 - **Write `examples` for the frontend's tests**, beside `schema` under a media type: `examples: { admin: { value: {…} } }`. TypeScript imports them, typed: `import usersShow, { examples } from "….schema.yaml"`, then `examples.responses[200].admin` or `examples.body.<name>`. A lone `example` is named `default`. This needs version 0.3.0 or later of the npm package.
 - YAML aliases (`*name`) and unquoted dates are errors. Unquoted `yes`, `no`, `on` and `off` are booleans as values, and plain strings as keys.
@@ -134,7 +134,7 @@ A route under an optional segment, such as `scope "(:locale)"`, is skipped with 
 
 ## Check the schema files
 
-After writing or changing them, and in CI (a version of the gem after 0.4.0):
+After writing or changing them, and in CI (version 0.5.0 or later of the gem):
 
 ```sh
 bin/rails action_controller_openapi:check   # FORMAT=json for a list to parse
