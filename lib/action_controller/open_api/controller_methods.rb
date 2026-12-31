@@ -109,19 +109,28 @@ module ActionController
       # Others are dropped, as `permit` does.
       #
       # Read from the body alone: `params` also has the path and the query, and
-      # the path's `id` would replace the body's there.
+      # the path's `id` would replace the body's there. The copy that `wrap_parameters`
+      # adds to `params` is not included either.
+      #
+      # If the schema declares an array, this returns an array.
       #
       # This doesn't validate. Use it along with {#validate_request_by_openapi_schema!}.
       #
       # @example
       #   item.update!(openapi_body_params)
       #
-      # @return [ActionController::Parameters] permitted
+      # @example A body that is an array
+      #   openapi_body_params.each { |attributes| Item.create!(attributes) }
+      #
+      # @return [ActionController::Parameters, Array] permitted
       # @raise [MissingSchemaError] if the action has no schema file
       # @raise [InvalidSchemaFileError] if the schema file can't be read
       # @!visibility public
       def openapi_body_params
-        openapi_action_parameter.permit_body(request.request_parameters)
+        openapi_action_parameter.permit_body(RequestBody.values(request))
+      rescue JSON::ParserError => e
+        # As Rails does for the JSON that it parses itself, which gives a 400.
+        raise ActionDispatch::Http::Parameters::ParseError, e.message
       end
 
       # The query parameters that the schema's `parameters` declare with `in: query`, as

@@ -24,8 +24,10 @@ lib/action_controller/open_api/
 ├── partial_schemas.rb      # Turns the partials (_user.schema.yaml) an operation refers to into its $defs
 ├── schema_resolver.rb      # Parses and caches schema files
 ├── media_type.rb           # Matches a media type against an OpenAPI content object
+├── request_body.rb         # Reads the body's values, for validation and openapi_body_params alike
 ├── applicable_schemas.rb   # Collects what $ref, allOf, anyOf and oneOf say about one value
 ├── parameter_coercion.rb   # Converts strings of URLs and forms to their schema's types
+├── schema_validator.rb     # Validates a value with json_schemer; makes the entries of validation_errors
 ├── request_validator.rb    # Validates params + request body against schema
 ├── response_validator.rb   # Validates response body against schema
 ├── action_parameter.rb     # Keeps what the schema declares of the request's values (used by openapi_body_params / openapi_query_params)

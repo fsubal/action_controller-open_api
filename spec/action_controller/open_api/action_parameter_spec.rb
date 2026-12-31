@@ -121,6 +121,19 @@ RSpec.describe ActionController::OpenApi::ActionParameter do
       expect(keys.call(nil)).to eq ["json"]
     end
 
+    it "keeps an array only where the body's schema declares one, and is an array there" do
+      array = { "type" => "array", "items" => { "type" => "object", "properties" => { "a" => {} } } }
+      permit = ->(schema, values) { described_class.new({ "requestBody" => { "content" => { "application/json" => { "schema" => schema } } } }).permit_body(values) }
+
+      expect(permit.call(array, [{ "a" => 1, "b" => 2 }, 3]).map(&:to_h)).to eq [{ "a" => 1 }]
+      expect(permit.call(array, { "a" => 1 })).to eq []
+      expect(permit.call({ "type" => "array", "items" => { "type" => "integer" } }, [1, 2])).to eq [1, 2]
+      expect(permit.call({ "properties" => { "a" => {} } }, [{ "a" => 1 }]).to_h).to eq({})
+      either = { "oneOf" => [array, array["items"]] }
+      expect(permit.call(either, { "a" => 1 }).to_h).to eq("a" => 1)
+      expect(permit.call(either, [{ "a" => 1 }]).map(&:to_h)).to eq [{ "a" => 1 }]
+    end
+
     it "is empty without a requestBody" do
       expect(described_class.new({ "responses" => {} }).permit_body({ "a" => 1 }).to_h).to eq({})
     end

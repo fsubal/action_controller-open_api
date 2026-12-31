@@ -448,9 +448,25 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
       described_class.new({ "requestBody" => { "content" => content } }).validate!(req)
     end
 
-    it "raises on an undeclared media type, naming it" do
-      expect { validate(json_content, body: "name: test", media_type: "text/yaml") }
-        .to raise_error(ActionController::OpenApi::RequestValidationError, %r{Invalid JSON.*text/yaml})
+    it "raises on an undeclared media type, naming it, also if the body is valid JSON" do
+      form_content = { urlencoded => { "schema" => { "type" => "object" } } }
+
+      [json_content, form_content].each do |content|
+        expect { validate(content, body: '{"name": "test"}', media_type: "text/plain") }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, %r{text/plain.*not declare})
+        expect { validate(content, body: '{"name": "test"}', media_type: nil) }
+          .to raise_error(ActionController::OpenApi::RequestValidationError, /no Content-Type/)
+      end
+    end
+
+    it "validates undeclared JSON against the schema of a form" do
+      content = { urlencoded => { "schema" => { "type" => "object", "required" => ["name"] } } }
+
+      expect { validate(content, body: '{"name": "test"}', media_type: "application/json") }.not_to raise_error
+      ["{}", "[]", "{"].each do |body|
+        expect { validate(content, body: body, media_type: "application/json") }
+          .to raise_error(ActionController::OpenApi::RequestValidationError)
+      end
     end
 
     it "raises on an undeclared form whose body Rails has already read" do
@@ -493,11 +509,55 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
         .to raise_error(ActionController::OpenApi::RequestValidationError, /title/)
     end
 
-    it "validates JSON, or a body without a media type, as JSON when a form is declared too" do
-      ["application/json", nil].each do |media_type|
-        expect { validate(json_content.merge(urlencoded => {}), body: "{}", media_type: media_type) }
-          .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
-      end
+    it "validates JSON as JSON when a form is declared too" do
+      expect { validate(json_content.merge(urlencoded => {}), body: "{}", media_type: "application/json") }
+        .to raise_error(ActionController::OpenApi::RequestValidationError, /name/)
+    end
+  end
+
+  describe "the entries of validation_errors" do
+    def entries(schema, **request)
+      media_type = request.delete(:media_type)
+      req = mock_request(**request)
+      allow(req).to receive(:media_type).and_return(media_type) if media_type
+      described_class.new(schema).validate!(req)
+      []
+    rescue ActionController::OpenApi::RequestValidationError => e
+      e.validation_errors.map { |error| error.except("error") }
+    end
+
+    it "say where in a parameter's value the problem is" do
+      schema = {
+        "parameters" => [
+          { "name" => "ids", "in" => "query", "schema" => { "type" => "array", "items" => { "type" => "integer" } } },
+          { "name" => "page", "in" => "query", "required" => true }
+        ]
+      }
+
+      expect(entries(schema, query: { "ids" => %w[1 x] })).to eq [
+        { "pointer" => "/1", "type" => "type", "parameter" => "ids", "in" => "query" },
+        { "pointer" => "", "type" => "required", "parameter" => "page", "in" => "query" }
+      ]
+    end
+
+    it "leave the values of parameters to unsafe_details" do
+      schema = { "parameters" => [{ "name" => "token", "in" => "query", "schema" => { "type" => "string", "maxLength" => 3 } }] }
+
+      expect { described_class.new(schema).validate!(mock_request(query: { "token" => "hunter2" })) }
+        .to raise_error(ActionController::OpenApi::RequestValidationError) { |e|
+          expect(JSON.generate(e.validation_errors) + e.message).not_to include("hunter2")
+          expect(e.unsafe_details.first["data"]).to eq "hunter2"
+        }
+    end
+
+    it "say where in the body it is, or what is wrong with the whole body" do
+      body = { "required" => true, "content" => { "application/json" => { "schema" => { "required" => ["name"] } } } }
+      schema = { "requestBody" => body }
+
+      expect(entries(schema, body: "{}")).to eq [{ "pointer" => "/name", "type" => "required" }]
+      expect(entries(schema, body: "")).to eq [{ "pointer" => "", "type" => "required" }]
+      expect(entries(schema, body: "{")).to eq [{ "pointer" => "", "type" => "invalid_json" }]
+      expect(entries(schema, body: "{}", media_type: "text/plain")).to eq [{ "pointer" => "", "type" => "media_type" }]
     end
   end
 
@@ -600,6 +660,13 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
 
     it "accepts null for a type that includes it" do
       expect_validation({ "type" => ["string", "null"] }, nil).not_to raise_error
+    end
+
+    it "matches a pattern against the whole string, not against one of its lines" do
+      expect_validation({ "pattern" => "^[a-z]+$" }, "abc").not_to raise_error
+      ["abc\n<script>", "<script>\nabc", "abc\n"].each do |value|
+        expect_validation({ "pattern" => "^[a-z]+$" }, value).to raise_error(ActionController::OpenApi::RequestValidationError)
+      end
     end
 
     it "reads exclusiveMinimum as a number" do

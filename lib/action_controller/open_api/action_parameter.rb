@@ -18,8 +18,12 @@ module ActionController
         @applicable = ApplicableSchemas.new(defs)
       end
 
+      # An array where the schema declares one, as a body can be one by itself.
       def permit_body(values)
-        permit(values, @applicable.of(body_schema))
+        schemas = @applicable.of(body_schema)
+        return permit_array(values, schemas) if array?(schemas) && (values.is_a?(Array) || !object?(schemas))
+
+        permit(values.is_a?(Hash) ? values : {}, schemas)
       end
 
       def permit_query(values)
@@ -44,12 +48,32 @@ module ActionController
         ActionController::Parameters.new(permitted).permit!
       end
 
+      def permit_array(values, schemas)
+        unpermitted = []
+        permitted = values.is_a?(Array) ? filter(values, schemas, unpermitted).first : []
+        report(unpermitted.uniq)
+        # Parameters turn the hashes into parameters, at every level.
+        ActionController::Parameters.new("array" => permitted).permit!["array"]
+      end
+
+      def types_of(schemas)
+        schemas.flat_map { |schema| Array(schema["type"]) }
+      end
+
+      def array?(schemas)
+        types_of(schemas).include?("array")
+      end
+
+      def object?(schemas)
+        types_of(schemas).include?("object") || schemas.any? { |schema| schema["properties"] }
+      end
+
       # Each of these returns the part of the value to keep, in an array that is
       # empty if there is none, since nil may be a value to keep.
       # `schemas` all apply to the value.
       def filter(value, schemas, unpermitted)
-        types = schemas.flat_map { |schema| Array(schema["type"]) }
-        object = types.include?("object") || schemas.any? { |schema| schema["properties"] }
+        types = types_of(schemas)
+        object = object?(schemas)
 
         case value
         when Hash

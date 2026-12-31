@@ -104,7 +104,7 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
       def request_with(body: {}, query: {})
         double("request",
           media_type: "application/json", path_parameters: { id: "1" },
-          request_parameters: body, query_parameters: query
+          body: StringIO.new(JSON.generate(body)), query_parameters: query
         )
       end
 
@@ -137,6 +137,79 @@ RSpec.describe ActionController::OpenApi::ControllerMethods do
         expect(controller.openapi_body_params.to_h).to eq({})
         expect(controller.openapi_query_params.to_h).to eq({})
       end
+    end
+  end
+
+  describe "#openapi_body_params in a real controller" do
+    let(:schema) do
+      item = { "type" => "object", "properties" => { "name" => { "type" => "string" } } }
+      { "requestBody" => { "content" => { "application/json" => { "schema" => item } } } }
+    end
+    let(:items_controller) do
+      Class.new(ActionController::Base) do
+        include ActionController::OpenApi::ControllerMethods
+
+        skip_forgery_protection
+        wrap_parameters format: [:json], name: "item"
+
+        def self.name
+          "ItemsController"
+        end
+
+        def create
+          params = openapi_body_params
+          permitted = Array(params.is_a?(Array) ? params : [params]).all?(&:permitted?)
+          render json: { params: params, permitted: permitted }
+        end
+      end
+    end
+
+    before do
+      items_controller._openapi_schema_resolver = resolver
+      allow(resolver).to receive(:resolve).and_return(schema)
+    end
+
+    around do |example|
+      original = ActionController::Parameters.action_on_unpermitted_parameters
+      ActionController::Parameters.action_on_unpermitted_parameters = :raise
+      example.run
+    ensure
+      ActionController::Parameters.action_on_unpermitted_parameters = original
+    end
+
+    def post(body, type = "application/json")
+      env = Rack::MockRequest.env_for("/items", method: "POST", input: body, "CONTENT_TYPE" => type)
+      JSON.parse(items_controller.action(:create).call(env).last.each.to_a.join)
+    end
+
+    def content
+      schema["requestBody"]["content"]
+    end
+
+    it "doesn't report the copy of wrap_parameters as unpermitted" do
+      expect(post('{"name": "a"}')).to eq("params" => { "name" => "a" }, "permitted" => true)
+    end
+
+    it "reports the same key if the client sent it" do
+      expect { post('{"name": "a", "item": {}}') }.to raise_error(ActionController::UnpermittedParameters, /item/)
+    end
+
+    it "returns an array for one" do
+      content["application/json"]["schema"] = { "type" => "array", "items" => content["application/json"]["schema"] }
+
+      expect(post('[{"name": "a"}, {"name": "b"}]')).to eq("params" => [{ "name" => "a" }, { "name" => "b" }], "permitted" => true)
+      expect { post('[{"name": "a", "admin": true}]') }.to raise_error(ActionController::UnpermittedParameters, /admin/)
+    end
+
+    it "reads JSON types that Rails doesn't parse" do
+      content["application/merge-patch+json"] = content.delete("application/json")
+
+      expect(post('{"name": "a"}', "application/merge-patch+json")["params"]).to eq("name" => "a")
+      expect { post("{", "application/merge-patch+json") }.to raise_error(ActionDispatch::Http::Parameters::ParseError)
+    end
+
+    it "is empty without a body" do
+      expect(post("")["params"]).to eq({})
     end
   end
 

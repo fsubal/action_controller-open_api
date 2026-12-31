@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The entries of `validation_errors` have a `"pointer"` to the rejected value, such as `/items/0/name`, and a `"type"`, the JSON Schema keyword that wasn't met, such as `required`. A client can show each at its field, without reading the message
+
+### Changed
+
+- **Breaking:** Several missing properties give an entry of `validation_errors` each, instead of one that lists them. `unsafe_details` still has one for them
+- `unsafe_details` of `RequestValidationError` also has json_schemer's errors about parameters. It had only those about the body
+- **Breaking:** A request body in a media type that the schema doesn't declare raises `RequestValidationError`, also if it is valid JSON, as does one without a `Content-Type`. It passed as JSON, but Rails doesn't parse it, so `openapi_body_params` was empty. JSON types and forms are validated as before
+- **Breaking:** `pattern` and `patternProperties` are JavaScript regular expressions, as OpenAPI says and other tools read them. `^` and `$` matched at every line, so `^[a-z]+$` accepted `"abc\n<script>"`. Patterns that only Ruby has, such as `\A` and `\z`, raise `InvalidSchemaFileError`: write `^` and `$`
+- **Breaking:** A `$ref` in place of a whole parameter, `requestBody`, response or media type raises `InvalidSchemaFileError`. Nothing resolved it, so validation skipped that part. The TypeScript package already reported it
+
+### Fixed
+
+- `openapi_body_params` returns an array where the schema declares the body as one. It was empty
+- `openapi_body_params` has the values of JSON types that Rails doesn't parse, such as `application/merge-patch+json`. It was empty
+- `openapi_body_params` no longer reports the copy that Rails' `wrap_parameters` adds, which raised `UnpermittedParameters` with `action_on_unpermitted_parameters = :raise`
+
 ## [0.3.1] - 2026-12-31
 
 ### Added
