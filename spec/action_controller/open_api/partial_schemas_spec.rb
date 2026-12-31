@@ -114,6 +114,27 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
     end
   end
 
+  it "finds a pattern wherever a schema can be, also in a parameter and in $defs" do
+    ruby = { "pattern" => '\A' }
+    schemas = [
+      { "properties" => { "a" => ruby } }, { "items" => ruby }, { "prefixItems" => [ruby] }, { "anyOf" => [{ "not" => ruby }] },
+      { "additionalProperties" => ruby }, { "propertyNames" => ruby }, { "if" => ruby }, { "properties" => { "x-a" => ruby } }
+    ]
+    contents = schemas.map { |schema| operation(schema) } +
+               [{ "$defs" => { "A" => ruby } }, { "parameters" => [{ "name" => "a", "schema" => ruby }] }]
+
+    contents.each { |content| expect { load(content) }.to raise_error(ActionController::OpenApi::InvalidSchemaFileError, /pattern/) }
+  end
+
+  it "leaves what is called pattern in an extension, which is data" do
+    extension = { "x-ui" => { "pattern" => "(", "patternProperties" => { "(" => {} }, "schema" => { "pattern" => "(" } } }
+    content = operation({ "type" => "string", "properties" => { "a" => extension } }.merge(extension)).merge(extension)
+    write("users/_name.schema.json", { "type" => "string" }.merge(extension))
+
+    expect(load(content)).to eq content
+    expect(load(operation({ "$ref" => "./_name.schema.json" }))["$defs"]["users_name"]).to eq({ "type" => "string" }.merge(extension))
+  end
+
   it "leaves a JavaScript pattern, and a property named pattern" do
     content = operation({ "properties" => { "pattern" => { "pattern" => '^\p{L}+$' } }, "example" => { "pattern" => '\A' } })
 

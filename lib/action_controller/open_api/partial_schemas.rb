@@ -13,6 +13,12 @@ module ActionController
       # A file, and the new names of its `$defs`.
       Source = Struct.new(:path, :names)
 
+      # The keywords that hold a schema, schemas by name, and a list of them. What other
+      # members hold, such as `x-ui`, is data, whatever its keys are.
+      SCHEMA = %w[additionalProperties unevaluatedProperties items unevaluatedItems contains propertyNames not if then else contentSchema].freeze
+      SCHEMAS_BY_NAME = %w[properties patternProperties dependentSchemas $defs].freeze
+      SCHEMA_LISTS = %w[allOf anyOf oneOf prefixItems].freeze
+
       URI_SCHEME = /\A[a-z][a-z0-9+.-]*:/i
 
       # `controller_path` is the file's directory from its view path.
@@ -37,6 +43,7 @@ module ActionController
         return operation unless operation.is_a?(Hash)
 
         refuse_refs(operation)
+        operation_schemas(operation).each { |schema| refuse_ruby_patterns(schema, @path) }
         @taken = definition_names(operation)
         source = Source.new(@path, @taken.to_h { |name| [name, name] })
         bundled = rewrite_operation(operation, source)
@@ -63,15 +70,47 @@ module ActionController
       # Nothing resolves a `$ref` outside of a schema, so validation would skip the
       # parameter, body or response without a word.
       def refuse_refs(operation)
-        content_of = ->(part) { part.is_a?(Hash) && part["content"].is_a?(Hash) ? part["content"].values : [] }
-        responses = operation["responses"].is_a?(Hash) ? operation["responses"].values : []
-        bodies = [operation["requestBody"], *responses]
-
-        [*operation["parameters"], *bodies, *bodies.flat_map(&content_of)].each do |part|
-          next unless part.is_a?(Hash) && part["$ref"].is_a?(String)
+        parts(operation).each do |part|
+          next unless part["$ref"].is_a?(String)
 
           invalid!(Source.new(@path), part["$ref"], "only a schema can be a reference, not a whole parameter, body or response")
         end
+      end
+
+      # What is validated: the parameters, the body, the responses and their media types.
+      def parts(operation)
+        bodies = [operation["requestBody"], *members(operation["responses"])].grep(Hash)
+        [*operation["parameters"], *bodies, *bodies.flat_map { |body| members(body["content"]) }].grep(Hash)
+      end
+
+      def operation_schemas(operation)
+        parts(operation).map { |part| part["schema"] } + members(operation["$defs"])
+      end
+
+      def members(value)
+        value.is_a?(Hash) ? value.values : []
+      end
+
+      # json_schemer would raise it only once a value is validated, without the file's name.
+      def refuse_ruby_patterns(schema, path)
+        return unless schema.is_a?(Hash)
+
+        by_name = schema["patternProperties"]
+        refuse_ruby_pattern("pattern", schema["pattern"], path)
+        by_name.each_key { |pattern| refuse_ruby_pattern("patternProperties", pattern, path) } if by_name.is_a?(Hash)
+
+        children = schema.values_at(*SCHEMA) + SCHEMAS_BY_NAME.flat_map { |key| members(schema[key]) } +
+                   SCHEMA_LISTS.flat_map { |key| schema[key].is_a?(Array) ? schema[key] : [] }
+        children.each { |child| refuse_ruby_patterns(child, path) }
+      end
+
+      def refuse_ruby_pattern(key, pattern, path)
+        return unless pattern.is_a?(String)
+
+        JSONSchemer.schema({ "pattern" => pattern }, regexp_resolver: "ecma").validate("").to_a
+      rescue JSONSchemer::InvalidEcmaRegexp, RegexpError => e
+        raise InvalidSchemaFileError.new(path, "#{key} #{pattern.inspect} is not a JavaScript regular expression, " \
+                                               "where ^ and $ are the ends of the string: #{e.message}")
       end
 
       # A `$ref` is resolved only inside a schema, so the operation's other parts stay.
@@ -112,19 +151,7 @@ module ActionController
         raise InvalidSchemaFileError.new(source.path, "$id #{schema["$id"].inspect}: a partial can have no $id, as it is referred to by its path")
       end
 
-      # json_schemer would raise it only once a value is validated, without the file's name.
-      def refuse_ruby_patterns(key, child, source)
-        patterns = { "pattern" => [child], "patternProperties" => child.is_a?(Hash) ? child.keys : [] }.fetch(key, [])
-        patterns.grep(String).each do |pattern|
-          JSONSchemer.schema({ "pattern" => pattern }, regexp_resolver: "ecma").validate("").to_a
-        rescue JSONSchemer::InvalidEcmaRegexp, RegexpError => e
-          raise InvalidSchemaFileError.new(source.path, "#{key} #{pattern.inspect} is not a JavaScript regular expression, " \
-                                                        "where ^ and $ are the ends of the string: #{e.message}")
-        end
-      end
-
       def rewrite_member(key, child, source)
-        refuse_ruby_patterns(key, child, source)
         case Definitions.kind_of(key, child)
         when :literal then child
         when :ref then rewrite_ref(child, source)
@@ -205,6 +232,8 @@ module ActionController
 
       def add(name, path, schema)
         return @defs[name] = schema unless schema.is_a?(Hash)
+
+        refuse_ruby_patterns(schema, path)
 
         own = schema["$defs"].is_a?(Hash) ? schema["$defs"] : {}
         source = Source.new(path, own.keys.to_h { |key| [key, reserve("#{name}_#{key}")] })
