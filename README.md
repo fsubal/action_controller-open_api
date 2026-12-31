@@ -164,6 +164,7 @@ responses:
 - A partial can have no `$id`. It is referred to by its path.
 - The file must be in the same view path (such as `app/views`) as the operation.
 - In the generated document, the partial is the component `users_user`, and its `Role` is `users_user_Role`. Where a `discriminator` chooses between partials, give it a `mapping`.
+- The names `_parameters`, `_headers` and `_securitySchemes` are reserved. They work as partials today, but may get a meaning of their own, as [`_responses`](#declare-responses-for-many-actions) has.
 - The gem doesn't connect a partial's schema to its view. `json.partial! "users/user"` needs a `$ref` of its own in the schema file.
 
 #### Declare responses for many actions
@@ -680,6 +681,7 @@ It changes nothing, and fails if there are errors, so you can run it in CI. Warn
 | `missing-schema` | An action has a route but no schema file, though others of its controller do, or a document has its controller. `new` and `edit` are left out |
 | `required-not-listed` | A name in `required` isn't in `properties` |
 | `undeclared-400` | An operation takes parameters or a body, but declares no `400` for invalid ones, itself or as a [common response](#declare-responses-for-many-actions) |
+| `reserved-name` | A partial has a name that a later version may use for something else |
 
 `FORMAT=json` prints a list of objects with `file`, `severity`, `id`, `pointer` (a JSON Pointer into the file) and `message`. The ids are stable; the messages may change.
 
@@ -700,6 +702,35 @@ The TypeScript client can then [infer each endpoint's route](https://github.com/
 ## Agent Skill
 
 [`skills/action-controller-open-api`](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/SKILL.md) is a step-by-step setup guide written for AI coding agents (and helpful for humans too). It covers adding this gem and its TypeScript package to both monolithic and API-only Rails apps, [agreeing on schemas first](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/references/contract-first.md) when the frontend is in another repository, [generating clients for iOS and Android apps](https://github.com/fsubal/action_controller-open_api/blob/main/skills/action-controller-open-api/references/mobile.md), configuring VS Code, and avoiding common pitfalls. To use it with Claude Code, copy the directory into your project's `.claude/skills/`.
+
+## Versioning
+
+From 1.0.0, the gem follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): what is listed here changes incompatibly only in a new major version. Before 1.0.0 a minor version may do so, and [CHANGELOG.md](https://github.com/fsubal/action_controller-open_api/blob/main/CHANGELOG.md) marks each case as breaking.
+
+| | Stays the same | May change at any time |
+| --- | --- | --- |
+| Controllers | The names and behavior of the `validate_*` methods, `openapi_body_params` and `openapi_query_params` | |
+| Exceptions | The classes and what they inherit from. In `validation_errors`, the keys, the meaning of `"type"` and `"pointer"`, and one entry for each missing property | The text of messages, `"error"` included, the order of entries, and what is in `unsafe_details` |
+| Configuration | `config.*`, `config.document`, and the mountable engine with its two URLs | The version of Redoc, and how the page looks |
+| Schema files | Where they are, their names, which extension comes first, what a `$ref` can refer to, and how `_responses` is found | |
+| Rake tasks | Names, arguments, environment variables, exit codes, the paths they write to, and the keys and ids of `FORMAT=json` | What they print for people |
+| The OpenAPI document | That it is OpenAPI 3.1, the paths, the default `operationId` and `tags`, and the names of components | The order of keys, and additions |
+| `config/openapi_routes.json` | Its format, `"version": 1` | |
+| Test helpers | The names of the assertion and the matcher, and what passes | The text of failures |
+
+What the [API documentation](https://www.rubydoc.info/gems/action_controller-open_api) leaves out is internal, and may change at any time.
+
+Some changes need a rule of their own:
+
+- **Stricter validation.** Where a bug lets a value pass that its schema refuses, a minor version may fix it. The changelog marks this as **Stricter**, as requests or responses that passed may then fail. A change to what this README says is a breaking one.
+- **New checks.** `action_controller_openapi:check` gets new ones as warnings, so that an update doesn't fail your CI. They can become errors in a major version.
+- **Generated files.** A minor version may add to the document. If you commit it, run `precompile` again after an update, or `check` reports `stale-document`.
+- **Special file names.** Only the [reserved names](#share-schemas-between-files) can become special in a minor version.
+- **Removals.** What will be removed warns in a minor version first, and goes in the next major one.
+- **Ruby and Rails.** A minor version may drop one that its maintainers no longer support. Bundler then keeps the last version of the gem that works with yours.
+- **Security.** A fix may break any of these rules if there is no other way. The changelog then says why.
+
+The [TypeScript package](https://github.com/fsubal/action_controller-open_api/blob/main/packages/content-mapper/README.md#versions) has versions of its own.
 
 ## Development
 

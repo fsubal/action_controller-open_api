@@ -208,6 +208,12 @@ The responses in [`_responses.schema.yaml`](https://github.com/fsubal/action_con
 - Go to definition doesn't reach into a schema file.
 - `readOnly` and `writeOnly` don't change the types.
 
+## Versions
+
+The package stays at 0.x, as content mappers are new in TypeScript, and a change there may need one here. Until 1.0.0, a new minor version may have breaking changes, and a patch version has none, so `^0.4.0` is safe. [CHANGELOG.md](https://github.com/fsubal/action_controller-open_api/blob/main/packages/content-mapper/CHANGELOG.md) marks them.
+
+Version 0.4.0 and later read the `config/openapi_routes.json` of every 1.x version of the gem. A feature that both sides need, such as a new kind of schema file, names the versions that have it.
+
 ## Development
 
 ```sh

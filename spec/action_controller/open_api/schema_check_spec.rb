@@ -1,6 +1,7 @@
 require "spec_helper"
 require "tmpdir"
 require "fileutils"
+require "active_support/core_ext/string/inflections" # which `resources` needs
 require "action_dispatch"
 require "action_dispatch/routing"
 
@@ -278,6 +279,42 @@ RSpec.describe ActionController::OpenApi::SchemaCheck do
       write_schema("_responses.schema.yaml", { "type" => "object" })
 
       expect(summary).to eq [["_responses.schema.yaml", "file-name-mismatch", ""]]
+    end
+  end
+
+  describe "reserved-name" do
+    it "warns of a partial whose name may get a meaning of its own, as _responses has" do
+      write_schema("_headers.schema.yaml", { "type" => "string" })
+      write_schema("items/_parameters.schema.json", { "type" => "string" })
+      write_schema("items/_securitySchemes.schema.yaml", { "type" => "string" })
+
+      expect(summary).to eq [
+        ["_headers.schema.yaml", "reserved-name", ""],
+        ["items/_parameters.schema.json", "reserved-name", ""],
+        ["items/_securitySchemes.schema.yaml", "reserved-name", ""]
+      ]
+      expect(check).not_to be_failed
+    end
+
+    it "still checks what the partial holds" do
+      write_schema("_headers.schema.yaml", { "type" => "string", "nullable" => true })
+
+      expect(summary).to contain_exactly(["_headers.schema.yaml", "reserved-name", ""], ["_headers.schema.yaml", "unknown-keyword", "/nullable"])
+    end
+
+    it "is quiet about names that are only similar, and actions" do
+      write_schema("items/_header.schema.yaml", { "type" => "string" })
+      write_schema("items/_parameters_list.schema.yaml", { "type" => "string" })
+      write_schema("items/headers.schema.yaml", responses({ "type" => "string" }))
+      draw { get "items/headers" => "items#headers" }
+
+      expect(summary).to be_empty
+    end
+
+    it "asks only for the leading underscore to go where the file holds an operation" do
+      write_schema("items/_parameters.schema.yaml", responses({ "type" => "string" }))
+
+      expect(summary).to eq [["items/_parameters.schema.yaml", "file-name-mismatch", ""]]
     end
   end
 

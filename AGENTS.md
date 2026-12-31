@@ -61,7 +61,7 @@ Key flow: `ControllerMethods#validate_by_openapi_schema!` resolves the schema vi
 
 ## Releases
 
-See [RELEASING.md](RELEASING.md). Pushing a `gem-v*` or `npm-v*` tag publishes, so push one only when asked to.
+See [RELEASING.md](RELEASING.md), also for which version a change needs: the README's "Versioning" is a promise to users. Pushing a `gem-v*` or `npm-v*` tag publishes, so push one only when asked to.
 
 ## Skill for users of the gem
 

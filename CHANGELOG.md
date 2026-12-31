@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - [UPGRADING.md](https://github.com/fsubal/action_controller-open_api/blob/main/UPGRADING.md) has the steps from each older version to 0.5.0, also from those before 0.1.0
+- The README's [Versioning](https://github.com/fsubal/action_controller-open_api#versioning) says what stays the same from 1.0.0 on
+- `action_controller_openapi:check` warns with `reserved-name` of partials named `_parameters`, `_headers` or `_securitySchemes`. They still work, but a later version may give these names a meaning of their own, as `_responses` has
+
+### Changed
+
+- The npm package has [a changelog of its own](https://github.com/fsubal/action_controller-open_api/blob/main/packages/content-mapper/CHANGELOG.md)
 
 ## [0.5.0] - 2026-12-31
 
