@@ -109,6 +109,8 @@ module ActionController
         return if mismatched?(path, controller_path, content, partial)
         return report(path, "invalid-file", "", "It holds no #{partial ? "schema" : "operation"}") unless readable?(content, partial)
 
+        return if !partial && misshapen?(path, content)
+
         partial ? check_partial(path, content) : check_operation(path, controller_path, content)
         return PartialSchemas.check_partial(path, controller_path) if partial
 
@@ -120,6 +122,17 @@ module ActionController
 
       def readable?(content, partial)
         content.is_a?(Hash) || (partial && [true, false].include?(content))
+      end
+
+      # Whether a field that the document is built from has the wrong type. A field may be empty.
+      def misshapen?(path, operation)
+        wrong = %w[$defs requestBody responses].reject { |key| operation[key].nil? || operation[key].is_a?(Hash) }
+        wrong.each { |key| report(path, "invalid-file", "/#{key}", "It is not an object") }
+
+        parameters = operation["parameters"]
+        listed = parameters.nil? || (parameters.is_a?(Array) && parameters.all?(Hash))
+        report(path, "invalid-file", "/parameters", "It is not a list of objects") unless listed
+        wrong.any? || !listed
       end
 
       def mismatched?(path, controller_path, content, partial)
@@ -292,6 +305,9 @@ module ActionController
       end
 
       def check_documents
+        # No document can be built from such files. They are reported themselves.
+        return if @found.any? { |problem| %w[invalid-file file-name-mismatch].include?(problem.id) }
+
         named = @configuration.documents
         all = @root.join("public/openapi/openapi.json")
         if named.any? && all.file?
@@ -312,7 +328,7 @@ module ActionController
         command = ["DOCUMENT=#{document.name}", "bin/rails"].last(document.name ? 2 : 1).join(" ")
         report(path, "stale-document", "", [*differences, "Run `#{command} action_controller_openapi:precompile`"].join("\n"))
       rescue InvalidSchemaFileError
-        # No document can be built until that file, which is reported itself, is fixed.
+        # Of an engine's file, which is not the application's to fix.
       end
 
       def current(document)
