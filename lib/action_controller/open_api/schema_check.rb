@@ -13,7 +13,7 @@ module ActionController
         end
       end
 
-      WARNINGS = %w[no-route missing-schema required-not-listed].freeze
+      WARNINGS = %w[no-route missing-schema required-not-listed undeclared-400].freeze
 
       OPERATION_KEYS = %w[
         tags summary description externalDocs operationId parameters requestBody responses callbacks deprecated security servers $defs
@@ -70,14 +70,12 @@ module ActionController
         @problems ||= begin
           @found = []
           @unresolved = []
+          @mismatched = []
           files.each { |path, controller_path| check_file(path, controller_path) }
           check_missing_schemas
           check_documents
           check_routes_file
-          # Reading a partial stops at an unresolved reference too, and says the same.
-          found = @found.uniq.reject do |problem|
-            problem.id == "invalid-file" && @unresolved.any? { |file, ref| problem.file == file && problem.message.start_with?("$ref #{ref.inspect}:") }
-          end
+          found = @found.uniq.reject { |problem| problem.id == "invalid-file" && said?(problem) }
           found.each_with_index.sort_by { |problem, index| [problem.file, index] }.map(&:first)
         end
       end
@@ -87,6 +85,12 @@ module ActionController
       end
 
       private
+
+      # Reading a file stops at an unresolved reference too, or where it holds something else.
+      def said?(problem)
+        @mismatched.include?(problem.file) ||
+          @unresolved.any? { |file, ref| problem.file == file && problem.message.start_with?("$ref #{ref.inspect}:") }
+      end
 
       def report(path, id, pointer, message)
         severity = WARNINGS.include?(id) ? "warning" : "error"
@@ -98,13 +102,17 @@ module ActionController
       end
 
       def check_file(path, controller_path)
+        return check_common_responses(path, controller_path) if CommonResponses.file?(path)
+
         content = SchemaFile.parse(path)
         partial = path.basename.to_s.start_with?("_")
         return if mismatched?(path, controller_path, content, partial)
         return report(path, "invalid-file", "", "It holds no #{partial ? "schema" : "operation"}") unless readable?(content, partial)
 
         partial ? check_partial(path, content) : check_operation(path, controller_path, content)
-        partial ? PartialSchemas.check_partial(path, controller_path) : PartialSchemas.load(path, controller_path)
+        return PartialSchemas.check_partial(path, controller_path) if partial
+
+        check_bad_request(path, PartialSchemas.load(path, controller_path))
       rescue InvalidSchemaFileError => e
         # Perhaps of a partial, which several files may refer to. `problems` has it once.
         report(e.path, "invalid-file", "", e.reason)
@@ -127,6 +135,30 @@ module ActionController
                  "Without a leading underscore this is the operation of #{controller_path}##{SchemaFile.action_name(name)}, but it holds a schema.\n" \
                  "Rename it to _#{name} to make it a partial")
         end
+      end
+
+      def check_common_responses(path, controller_path)
+        content = SchemaFile.parse(path)
+        if content.is_a?(Hash) && content.keys.intersect?(SCHEMA_KEYS + %w[parameters requestBody responses])
+          @mismatched << relative(path)
+          return report(path, "file-name-mismatch", "",
+                        "This name is for the responses that all operations in the directory and below have, by status. " \
+                        "Write those at the top, or rename the file")
+        end
+
+        Subschemas.of_operation("responses" => CommonResponses.parse(path)).each do |schema, pointer|
+          check_schema(path, schema, pointer.delete_prefix("/responses"), nil)
+        end
+        PartialSchemas.check_common(path, controller_path)
+      end
+
+      # The common responses are in `operation` already.
+      def check_bad_request(path, operation)
+        return unless operation["responses"].is_a?(Hash) && [operation["requestBody"], operation["parameters"]].any?(&:present?)
+        return if CommonResponses.declared?(operation["responses"], "400")
+
+        report(path, "undeclared-400", "/responses",
+               "It takes parameters or a body, but doesn't declare the status 400 for those that are invalid")
       end
 
       def check_partial(path, content)

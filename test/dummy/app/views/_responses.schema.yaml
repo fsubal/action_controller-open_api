@@ -1,0 +1,18 @@
+# Common responses: every operation has them, but for those it declares itself.
+400:
+  description: The request doesn't match the schema
+  content:
+    application/json:
+      schema:
+        type: object
+        required: [errors]
+        properties:
+          errors:
+            type: array
+            items:
+              type: object
+              required: [error, pointer, type]
+              properties:
+                error: { type: string }
+                pointer: { type: string }
+                type: { type: string }

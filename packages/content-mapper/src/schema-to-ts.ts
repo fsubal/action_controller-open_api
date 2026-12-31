@@ -197,6 +197,7 @@ function partialIn(ref: string, viewDepth: number): { path: string; problem?: un
   if (file.startsWith("/")) return { problem: "A partial's path is relative to the file that refers to it." };
   const path = posix.normalize(file.replace(/(?:%[\da-f]{2})+/gi, decodeBytes));
   if (!posix.basename(path).startsWith("_")) return { problem: "A partial's name has a leading underscore." };
+  if (/^_responses\.schema\./.test(posix.basename(path))) return { problem: "It holds common responses, not a schema." };
   if (path.split("/").filter((part) => part === "..").length > viewDepth) return { problem: "A partial must be in the same app/views as the file that refers to it." };
   if (path.endsWith(".json")) return { problem: "TypeScript can't read a partial in .schema.json. Rename it to .schema.jsonc." };
   return { path: path.startsWith("../") ? path : `./${path}` };

@@ -10,6 +10,7 @@
 // types, never hears of it. The module imports nothing else: an import would resolve from the views'
 // directory, where the package may not be installed.
 import type { BodyKind, OperationDescriptor, ParameterDescriptor, ResponseKind, Route } from "./client/types.ts";
+import { byStatus, missingFrom, problemOf, type CommonResponses } from "./common-responses.ts";
 import { ExamplesWriter, examplesOf, type Example, type Mapping } from "./examples.ts";
 import type { Diagnostic, Result } from "./kit/define.ts";
 import type { Path, SchemaFile } from "./parse.ts";
@@ -18,7 +19,7 @@ import { Converter, isObject, propertyName, union, type Json } from "./schema-to
 /** What the kit knows of a module, and where parts of it are in the schema file, for tsc (`server.ts`). */
 export type MappedResult = Result & { mappings?: Mapping[] };
 
-export function emit(file: SchemaFile, routes: Route[] = [], viewDepth = Infinity): MappedResult {
+export function emit(file: SchemaFile, routes: Route[] = [], viewDepth = Infinity, common?: CommonResponses): MappedResult {
   const { diagnostics, report } = reporter(file);
   const operation = file.value;
   if (!isObject(operation)) {
@@ -26,13 +27,7 @@ export function emit(file: SchemaFile, routes: Route[] = [], viewDepth = Infinit
     return { code: "export {};\n", diagnostics };
   }
 
-  /** An object of the operation. The gem resolves `$ref` in schemas alone, so one here is an error. */
-  const object = (value: unknown, path: Path): Json => {
-    if (!isObject(value)) return {};
-    if (typeof value.$ref === "string") report([...path, "$ref"], "action_controller-open_api resolves $ref only inside a schema.");
-    return value;
-  };
-
+  const object = objects(report);
   const converter = new Converter(operation.$defs, report, viewDepth);
   const parameters: ParameterDescriptor[] = [];
   const members = { path: [] as string[], query: [] as string[], header: [] as string[] };
@@ -67,38 +62,18 @@ export function emit(file: SchemaFile, routes: Route[] = [], viewDepth = Infinit
     }
   }
 
-  const responses: Record<string, ResponseKind> = {};
-  const responseTypes: string[] = [];
-  const responseExamples: [status: string, examples: Example[]][] = [];
-  for (const [status, value] of Object.entries(isObject(operation.responses) ? operation.responses : { default: {} })) {
-    if (!/^([1-5](\d\d|XX)|default)$/.test(status)) continue;
-    const at = ["responses", status];
-    const { content } = object(value, at);
-    const media = isObject(content) ? Object.keys(content) : [];
-    const json = media.filter(isJson);
-    const types = json.map((contentType) => {
-      const path = [...at, "content", contentType];
-      return converter.type(object((content as Json)[contentType], path).schema, [...path, "schema"]);
-    });
-    // Of two JSON contents that name an example alike, the first one's is kept.
-    const examples = new Map<string, Example>();
-    json.forEach((contentType, index) => {
-      const path = [...at, "content", contentType];
-      for (const example of examplesOf(object((content as Json)[contentType], path), path, object)) {
-        if (!examples.has(example.name)) examples.set(example.name, { ...example, type: types[index]! });
-      }
-    });
-    if (examples.size) responseExamples.push([status, [...examples.values()]]);
-    if (json.length < media.length) types.push("Blob");
-    const type = types.length ? union(types) : "undefined";
-    const kind: ResponseKind = !media.length ? "none" : !json.length ? "blob" : json.length === media.length ? "json" : "negotiated";
-    responses[status] = kind;
-    responseTypes.push(`${/^\d+$/.test(status) ? status : JSON.stringify(status)}: ${type}`);
+  const { kinds: responses, types: responseTypes, examples: responseExamples } = convertResponses(isObject(operation.responses) ? operation.responses : { default: {} }, ["responses"], converter, object);
+  // An operation without `responses` gets none of the common ones, as in the gem.
+  const missing = common && isObject(operation.responses) ? missingFrom(operation.responses, common.responses) : [];
+  for (const status of missing) {
+    responses[status] = mediaOf(common!.responses[status]).kind;
+    responseTypes.push(`${statusName(status)}: Common[${statusName(status)}]`);
   }
 
   const descriptor: OperationDescriptor = { ...chosen(routes, parameters), parameters, body, responses };
   const code = [
     ...converter.imports,
+    ...(missing.length ? [`import type { Responses as Common } from ${JSON.stringify(common!.from)};`] : []),
     schemas(converter),
     `export type PathParams = ${block(members.path)};`,
     `export type Query = ${block(members.query)};`,
@@ -134,6 +109,74 @@ export function emitPartial(file: SchemaFile, viewDepth = Infinity): MappedResul
   if (isObject(partial) && Array.isArray(partial.examples)) writer.partial(partial.examples);
   return { code: writer.code, diagnostics, mappings: writer.mappings };
 }
+
+/** Common responses, which are a module of their types, and of their examples as an operation has them. */
+export function emitCommonResponses(file: SchemaFile, viewDepth = Infinity): MappedResult {
+  const { diagnostics, report } = reporter(file);
+  const problem = problemOf(file.value);
+  if (problem !== undefined) {
+    report([], problem);
+    return { code: "export {};\n", diagnostics };
+  }
+
+  const responses = byStatus(file.value as Json);
+  // The gem moves the schemas to each operation, so they are held to what a partial is.
+  const converter = new Converter(undefined, report, viewDepth, true);
+  for (const [status, response] of Object.entries(responses)) {
+    for (const [type, media] of Object.entries(mediaOf(response).content)) {
+      if (isObject(media) && isObject(media.schema) && "$defs" in media.schema) report([status, "content", type, "schema", "$defs"], "A schema of the common responses can have no $defs. Make each a partial, and refer to it.");
+    }
+  }
+  const { types, examples } = convertResponses(responses, [], converter, objects(report));
+  const writer = new ExamplesWriter([...converter.imports, `export type Responses = ${block(types)};`, ""].join("\n"), file.locate);
+  writer.operation([], examples);
+  return { code: writer.code, diagnostics, mappings: writer.mappings };
+}
+
+/** Reads an object of an operation. The gem resolves `$ref` in schemas alone, so one here is an error. */
+const objects = (report: (path: Path, message: string) => void) => (value: unknown, path: Path): Json => {
+  if (!isObject(value)) return {};
+  if (typeof value.$ref === "string") report([...path, "$ref"], "action_controller-open_api resolves $ref only inside a schema.");
+  return value;
+};
+
+/** What a response's `content` has, and how the client reads it. */
+function mediaOf(response: unknown): { content: Json; json: string[]; media: string[]; kind: ResponseKind } {
+  const content = isObject(response) && isObject(response.content) ? response.content : {};
+  const media = Object.keys(content);
+  const json = media.filter(isJson);
+  return { content, json, media, kind: !media.length ? "none" : !json.length ? "blob" : json.length === media.length ? "json" : "negotiated" };
+}
+
+/** Responses by status, which are at `at` in the file. */
+function convertResponses(source: Json, at: Path, converter: Converter, object: (value: unknown, path: Path) => Json) {
+  const kinds: Record<string, ResponseKind> = {};
+  const types: string[] = [];
+  const examples: [status: string, examples: Example[]][] = [];
+  for (const [status, value] of Object.entries(source)) {
+    if (!/^([1-5](\d\d|XX)|default)$/.test(status)) continue;
+    const { content, json, media, kind } = mediaOf(object(value, [...at, status]));
+    const jsonTypes = json.map((contentType) => {
+      const path = [...at, status, "content", contentType];
+      return converter.type(object(content[contentType], path).schema, [...path, "schema"]);
+    });
+    // Of two JSON contents that name an example alike, the first one's is kept.
+    const named = new Map<string, Example>();
+    json.forEach((contentType, index) => {
+      const path = [...at, status, "content", contentType];
+      for (const example of examplesOf(object(content[contentType], path), path, object)) {
+        if (!named.has(example.name)) named.set(example.name, { ...example, type: jsonTypes[index]! });
+      }
+    });
+    if (named.size) examples.push([status, [...named.values()]]);
+    const all = json.length < media.length ? [...jsonTypes, "Blob"] : jsonTypes;
+    kinds[status] = kind;
+    types.push(`${statusName(status)}: ${all.length ? union(all) : "undefined"}`);
+  }
+  return { kinds, types, examples };
+}
+
+const statusName = (status: string): string => (/^\d+$/.test(status) ? status : JSON.stringify(status));
 
 /** Collects problems, each once: a definition with a file in it is converted twice. */
 function reporter(file: SchemaFile) {

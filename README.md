@@ -164,6 +164,33 @@ responses:
 - In the generated document, the partial is the component `users_user`, and its `Role` is `users_user_Role`. Where a `discriminator` chooses between partials, give it a `mapping`.
 - The gem doesn't connect a partial's schema to its view. `json.partial! "users/user"` needs a `$ref` of its own in the schema file.
 
+#### Declare responses for many actions
+
+Errors that a base controller renders, such as a `401` before an action or a `400` from `rescue_from`, are easy to forget in each file. Declare them once, in a file named `_responses`, with what an operation has under `responses`:
+
+```yaml
+# app/views/api/_responses.schema.yaml
+400:
+  description: The request doesn't match the schema
+  content:
+    application/json:
+      schema: { $ref: "./_error.schema.yaml" }
+401:
+  description: Not signed in
+  content:
+    application/json:
+      schema: { $ref: "./_error.schema.yaml" }
+```
+
+Every operation in the directory and below now has both, in validation, in the test helper, in the generated document and in TypeScript.
+
+- **An operation's own responses come first.** It keeps its own `401`, and with a `4XX` or a `default` of its own it gets no common response that these cover.
+- **Only the nearest file counts**, from the operation's directory up to the view path. Files aren't combined, so one further down that has only `{}` turns the common responses off there.
+- **An operation without `responses` gets none**, since validation then passes every status.
+- A schema in the file can refer to partials, but can have no `$defs`.
+- Leave a response that means something different in each action, such as a `404`, in the operation. What is common is declared for every action, also for those that never return it.
+- `bin/rails "action_controller_openapi:operation[api/items/show]"` prints an operation with its common responses.
+
 ### 2. Enable request and response validation
 
 These methods are automatically included in all controllers (no `include` needed). Actions without a matching schema file are skipped, so it is safe to enable them on `ApplicationController`.
@@ -207,7 +234,7 @@ Note that an `after_action` does not run when a `before_action` renders early (f
 
 #### Undeclared statuses
 
-If a response status is not listed in the schema's `responses`, validation raises `ResponseValidationError`. Declare every status an action can return—by exact code (`"404"`), status class (`"4XX"`), or `"default"`.
+If a response status is not listed in the schema's `responses`, validation raises `ResponseValidationError`. Declare every status an action can return—by exact code (`"404"`), status class (`"4XX"`), or `"default"`—in its schema file or as a [common response](#declare-responses-for-many-actions).
 
 These exceptions pass without being declared:
 
@@ -637,7 +664,7 @@ It changes nothing, and fails if there are errors, so you can run it in CI. Warn
 | Error | Meaning |
 | --- | --- |
 | `invalid-file` | The file can't be read, such as for its syntax, a missing partial or a `pattern` that isn't a JavaScript one |
-| `file-name-mismatch` | A file with a leading underscore holds an operation, or one without it holds a schema |
+| `file-name-mismatch` | A file with a leading underscore holds an operation, one without it holds a schema, or `_responses` holds no responses by status |
 | `invalid-schema` | JSON Schema doesn't allow the value of a keyword, such as `type: strng` |
 | `unknown-keyword` | JSON Schema has no such keyword, such as `nullable`, or an operation no such field. Those that start with `x-` are fine |
 | `unresolved-ref` | A `$ref` leads nowhere |
@@ -650,6 +677,7 @@ It changes nothing, and fails if there are errors, so you can run it in CI. Warn
 | `no-route` | No route leads to the action, as when you write the schema first |
 | `missing-schema` | An action has a route but no schema file, though others of its controller do, or a document has its controller. `new` and `edit` are left out |
 | `required-not-listed` | A name in `required` isn't in `properties` |
+| `undeclared-400` | An operation takes parameters or a body, but declares no `400` for invalid ones, itself or as a [common response](#declare-responses-for-many-actions) |
 
 `FORMAT=json` prints a list of objects with `file`, `severity`, `id`, `pointer` (a JSON Pointer into the file) and `message`. The ids are stable; the messages may change.
 
