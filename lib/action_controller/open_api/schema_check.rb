@@ -13,7 +13,11 @@ module ActionController
         end
       end
 
-      WARNINGS = %w[no-route missing-schema required-not-listed undeclared-400].freeze
+      WARNINGS = %w[no-route missing-schema required-not-listed undeclared-400 reserved-name].freeze
+
+      # What a later version may read as it does `_responses`, which would break partials of that name.
+      # The README promises that only these can become special without a new major version.
+      RESERVED_NAMES = %w[_parameters _headers _securitySchemes].freeze
 
       OPERATION_KEYS = %w[
         tags summary description externalDocs operationId parameters requestBody responses callbacks deprecated security servers $defs
@@ -111,6 +115,7 @@ module ActionController
 
         return if !partial && misshapen?(path, content)
 
+        check_reserved_name(path) if partial
         partial ? check_partial(path, content) : check_operation(path, controller_path, content)
         return PartialSchemas.check_partial(path, controller_path) if partial
 
@@ -172,6 +177,13 @@ module ActionController
 
         report(path, "undeclared-400", "/responses",
                "It takes parameters or a body, but doesn't declare the status 400 for those that are invalid")
+      end
+
+      def check_reserved_name(path)
+        name = SchemaFile.action_name(path.basename.to_s)
+        return unless RESERVED_NAMES.include?(name)
+
+        report(path, "reserved-name", "", "A later version may give the name #{name} a meaning of its own, as _responses has. Rename the partial")
       end
 
       def check_partial(path, content)

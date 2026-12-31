@@ -9,9 +9,21 @@ The gem and the npm package have versions of their own. Pushing a tag tests the 
 
 Both use trusted publishing, so the repository holds no API key or token. A published version can't be replaced, only yanked or deprecated.
 
+## Choosing the version
+
+The README says [what stays the same](README.md#versioning). For the gem, from 1.0.0:
+
+| The release has | Raise |
+|---|---|
+| A change to something in the column "Stays the same", or a removal, or a check that becomes an error | Major |
+| A feature, a new check (as a warning), a deprecation, **stricter** validation, an addition to the generated document, or a Ruby or Rails version dropped | Minor |
+| Only fixes that make nothing fail that passed | Patch |
+
+Before 1.0.0, and for the npm package, a breaking change raises the minor version. Mark it as **Breaking** in the changelog, and stricter validation as **Stricter**. If an app has to be changed for it, add the steps to `UPGRADING.md`.
+
 ## Each release
 
-1. In a pull request, raise the version and, for the gem, give it a section with the day's date in `CHANGELOG.md`. For the npm package:
+1. In a pull request, raise the version and give it a section with the day's date in `CHANGELOG.md`, or in `packages/content-mapper/CHANGELOG.md` for the npm package. There, also run:
 
    ```sh
    cd packages/content-mapper
