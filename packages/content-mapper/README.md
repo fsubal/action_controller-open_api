@@ -195,7 +195,7 @@ import type { Schema as User } from "../views/users/_user.schema.yaml";
 
 ## Common responses
 
-The responses in [`_responses.schema.yaml`](https://github.com/fsubal/action_controller-open_api#declare-responses-for-many-actions) belong to every operation in its directory and below, so `fromOperation` has them too. It needs a version after 0.4.0 of the gem and after 0.3.0 of the npm package: update both together, as an older one ignores the file.
+The responses in [`_responses.schema.yaml`](https://github.com/fsubal/action_controller-open_api#declare-responses-for-many-actions) belong to every operation in its directory and below, so `fromOperation` has them too. It needs version 0.5.0 or later of the gem and 0.4.0 or later of the npm package: update both together, as an older one ignores the file.
 
 - The file must be a `.schema.yaml`, `.schema.yml` or `.schema.jsonc`.
 - You can import its `Responses`, and its `examples` as those of an operation: `examples.responses[401]`. An operation's own `examples` leave them out.

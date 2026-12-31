@@ -20,7 +20,7 @@ It holds, for each action:
 - The route, and `config/openapi_routes.json` written again. The task needs no controller.
 - An empty controller, `class UsersController < ApplicationController; end`. Without one, a request is a 500 (`uninitialized constant`); with one, a 404.
 
-Nothing runs these schemas yet, and **`routes:check` doesn't read what is in them**: a misspelt `reponses:` passes. `check` (a version of the gem after 0.4.0) finds that, but not examples that don't fit their schema. Run it, and lint the generated document in CI:
+Nothing runs these schemas yet, and **`routes:check` doesn't read what is in them**: a misspelt `reponses:` passes. `check` (version 0.5.0 or later of the gem) finds that, but not examples that don't fit their schema. Run it, and lint the generated document in CI:
 
 ```yaml
 # redocly.yaml

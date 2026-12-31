@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
 ### Added
 
 - `action_controller_openapi:check` looks for mistakes that validation passes over, such as misspelt keywords, path parameters that no route has, files whose name doesn't fit what they hold, and generated files that are out of date. It fails if there are errors, for CI, and `FORMAT=json` prints them for other programs
-- `_responses.schema.yaml` declares responses, such as a `400` and a `401`, for every operation in its directory and below. An operation's own come first. The TypeScript package needs a version after 0.3.0 for it
+- `_responses.schema.yaml` declares responses, such as a `400` and a `401`, for every operation in its directory and below. An operation's own come first. The TypeScript package needs version 0.4.0 or later for it
 
 ### Changed
 
