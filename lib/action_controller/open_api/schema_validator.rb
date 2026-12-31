@@ -9,7 +9,10 @@ module ActionController
       JSON_TYPES = %w[array boolean integer null number object string].freeze
 
       # A value that isn't allowed at all fails a schema that is `false`, under one of these.
-      FALSE_SCHEMAS = %r{/(additionalProperties|unevaluatedProperties|unevaluatedItems|items)\z}
+      FALSE_SCHEMAS = %w[additionalProperties unevaluatedProperties unevaluatedItems items].freeze
+
+      # What follows these in a pointer is a name or an index, not a keyword.
+      CONTAINERS = %w[properties patternProperties dependentSchemas $defs definitions allOf anyOf oneOf prefixItems].freeze
 
       # A schema's own `$defs` add to the operation's and shadow them.
       def initialize(schema, defs)
@@ -53,9 +56,21 @@ module ActionController
 
       def keyword(error)
         return "type" if JSON_TYPES.include?(error["type"])
-        return error["schema_pointer"][FALSE_SCHEMAS, 1] || "schema" if error["type"] == "schema"
+        return error["type"] unless error["type"] == "schema"
 
-        error["type"]
+        last = last_keyword(error["schema_pointer"])
+        FALSE_SCHEMAS.include?(last) ? last : "schema"
+      end
+
+      # The keyword that a pointer into a schema ends with, nil if it ends with a name, as
+      # `/properties/items` does. Read from the start, as `properties` may be a name too.
+      def last_keyword(pointer)
+        segments = pointer.split("/").drop(1)
+        while (keyword = segments.shift)
+          return keyword if segments.empty?
+
+          segments.shift if CONTAINERS.include?(keyword)
+        end
       end
     end
   end

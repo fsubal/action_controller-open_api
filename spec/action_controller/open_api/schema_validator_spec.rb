@@ -53,6 +53,18 @@ RSpec.describe ActionController::OpenApi::SchemaValidator do
     expect(places({ "properties" => { "a" => false } }, { "a" => 1 })).to eq [["/a", "schema"]]
   end
 
+  it "tells a keyword from a property or a definition of the same name" do
+    %w[items additionalProperties unevaluatedProperties unevaluatedItems].each do |name|
+      expect(places({ "properties" => { name => false } }, { name => 1 })).to eq [["/#{name}", "schema"]]
+      expect(places({ "$ref" => "#/$defs/#{name}" }, 1, defs: { name => false })).to eq [["", "schema"]]
+    end
+
+    closed = { "additionalProperties" => false }
+    expect(places({ "properties" => { "properties" => closed } }, { "properties" => { "a" => 1 } })).to eq [["/properties/a", "additionalProperties"]]
+    expect(places({ "allOf" => [closed] }, { "a" => 1 })).to eq [["/a", "additionalProperties"]]
+    expect(places({ "items" => { "items" => false } }, [[1]])).to eq [["/0/0", "items"]]
+  end
+
   it "resolves the operation's definitions, which the schema's own shadow" do
     schema = { "properties" => { "a" => { "$ref" => "#/$defs/A" }, "b" => { "$ref" => "#/$defs/B" } }, "$defs" => { "B" => { "type" => "string" } } }
 
