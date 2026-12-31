@@ -88,7 +88,7 @@ end
 ```
 
 - Edits to schema files take effect on the next request where code reloading is on (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), as in development by default. Elsewhere the gem caches each one for the life of the process, "no such file" too, so restart after a change.
-- To show errors at a form's fields, render `e.validation_errors` whole: each entry has `"pointer"` (`/pages/0/title`, `""` for the whole body), `"type"` (the JSON Schema keyword, such as `required`) and, for a parameter, `"parameter"` and `"in"`. Don't match on the text of `"error"`.
+- To show errors at a form's fields, render `e.validation_errors` whole: each entry has `"pointer"` (`/pages/0/title`, `""` for the whole body), `"type"` (the JSON Schema keyword, such as `required`) and, for a parameter, `"parameter"` and `"in"` (version 0.4.0 or later of the gem; before, only `"error"` says where). Don't match on the text of `"error"`.
 - **Never render `e.unsafe_details`**: it holds the rejected values, passwords included, and the entire schema. `e.validation_errors` has neither (version 0.3.0 or later of the gem; before, each entry had them under `"details"`).
 - Without the `rescue_from`, an invalid request still gets a 400, but not the reasons. In request specs with `show_exceptions = :rescuable` it is that 400, not an exception.
 - **A `rescue_from` for `ResponseValidationError` must `render`.** The gem discards the action's response and sets the status to 500 before raising, so a handler that only logs sends an empty 500. In development and test, leaving the error unrescued shows it best.
@@ -102,7 +102,7 @@ end
   ```
 
 - An undeclared status raises `ResponseValidationError`, also a 401 rendered by a `before_action` that is declared after the `around_action`. Exempt are 304 and non-JSON that the client requested, such as a page's redirect.
-- `openapi_body_params` permits the request body, for `user.update!(openapi_body_params)`, and `openapi_query_params` the query. Where the schema declares the body as an array, `openapi_body_params` is one. Neither has path parameters: read those from `params[:user_id]`. Both read the request, so changes that a `before_action` makes to `params` don't show. Both follow the schema to any depth, also one that refers to itself.
+- `openapi_body_params` permits the request body, for `user.update!(openapi_body_params)`, and `openapi_query_params` the query. Where the schema declares the body as an array, `openapi_body_params` is one (version 0.4.0 or later of the gem; before, it was empty). Neither has path parameters: read those from `params[:user_id]`. Both read the request, so changes that a `before_action` makes to `params` don't show. Both follow the schema to any depth, also one that refers to itself.
 
 Tests are what keep the types true, since the client doesn't check responses at run time:
 
