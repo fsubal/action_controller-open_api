@@ -62,6 +62,7 @@ All gem code lives under `lib/action_controller/open_api/`:
 | `request_body.rb` | Reads the values of a request body for both `RequestValidator` and `openapi_body_params`. JSON is parsed from the raw body, since Rails adds the copy of `wrap_parameters` to `request_parameters`, moves an array to `_json`, and doesn't parse most `+json` types. |
 | `applicable_schemas.rb` | Recursively collects schemas that apply to the same value by following `$ref`, `allOf`, `anyOf`, and `oneOf`. |
 | `parameter_coercion.rb` | Coerces string values from URLs, headers, and forms into the `integer`, `number`, `boolean`, or `array` types required by the schema (leaving invalid strings intact for validation to reject). |
+| `schema_validator.rb` | Validates one value via `json_schemer` for both validators, and turns its errors into the entries of `validation_errors` (`error`, `pointer`, `type`). |
 | `request_validator.rb` | Validates `query`, `path`, `header`, and `cookie` parameters and the request body against JSON Schema 2020-12 via `json_schemer`. |
 | `response_validator.rb` | Verifies the response status (exact code, wildcard like `4XX`, or `default`) and validates JSON response bodies against JSON Schema 2020-12 via `json_schemer`. |
 | `action_parameter.rb` | Keeps what an action's `requestBody` properties and `query` parameters declare of the request's values, as permitted `ActionController::Parameters`. |
@@ -82,7 +83,7 @@ All gem code lives under `lib/action_controller/open_api/`:
 
 ### OpenAPI 3.1 and JSON Schema 2020-12
 
-Every validator calls `JSONSchemer.schema(schema, meta_schema: JSONSchemer.draft202012, regexp_resolver: "ecma")` explicitly so that an application's global `JSONSchemer.configure` settings cannot accidentally switch the schema dialect. With `"ecma"`, `^` and `$` in a `pattern` are the ends of the string, not of a line. `PartialSchemas` refuses a pattern that isn't a JavaScript one when it loads the file, so that the error can name the file. `DocumentBuilder` outputs `"openapi": "3.1.0"`.
+`SchemaValidator` calls `JSONSchemer.schema(schema, meta_schema: JSONSchemer.draft202012, regexp_resolver: "ecma")` explicitly so that an application's global `JSONSchemer.configure` settings cannot accidentally switch the schema dialect. With `"ecma"`, `^` and `$` in a `pattern` are the ends of the string, not of a line. `PartialSchemas` refuses a pattern that isn't a JavaScript one when it loads the file, so that the error can name the file. `DocumentBuilder` outputs `"openapi": "3.1.0"`.
 
 ### Schema File Naming, Formats, and TypeScript Parity
 

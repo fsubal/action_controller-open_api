@@ -19,8 +19,19 @@ module ActionController
     module ValidationErrors
       # What was wrong, without the rejected values or the schema.
       #
-      # @return [Array<Hash{String => String}>] each with the message as `"error"`. One about a
-      #   parameter also has its name as `"parameter"`, and `"in"`
+      # `"pointer"` is a JSON Pointer to the rejected value, such as `/items/0/name`, or `""` for
+      # the whole body. Of a missing property, it is where that would be. For a parameter, it
+      # starts from the parameter's value.
+      #
+      # `"type"` is the JSON Schema keyword that wasn't met, such as `required`, `type` or `enum`,
+      # or else `schema` for a value that a `false` schema never allows, `media_type`,
+      # `invalid_json` or `undeclared_status`.
+      #
+      # @example
+      #   { "error" => "value at `/age` is not an integer", "pointer" => "/age", "type" => "type" }
+      #
+      # @return [Array<Hash{String => String}>] each with the message as `"error"`, `"pointer"`
+      #   and `"type"`. One about a parameter also has its name as `"parameter"`, and `"in"`
       attr_reader :validation_errors
 
       # json_schemer's own errors. They hold the rejected values, passwords

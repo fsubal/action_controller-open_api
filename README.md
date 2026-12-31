@@ -310,6 +310,22 @@ class ApplicationController < ActionController::Base
 end
 ```
 
+Each entry of `validation_errors` also says where the problem is, so that a client can show it at the right field:
+
+```json
+[
+  { "error": "value at `/pages/0/number` is not an integer", "pointer": "/pages/0/number", "type": "type" },
+  { "error": "object at root is missing required properties: title", "pointer": "/title", "type": "required" },
+  { "error": "Missing required query parameter: page", "pointer": "", "type": "required", "parameter": "page", "in": "query" }
+]
+```
+
+- **`pointer`** is a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) into the body, `""` for the whole of it. For a missing property, it is where that would be. In an entry with `parameter`, it starts from the parameter's value (`/1` is the second of `ids[]`).
+- **`type`** is the JSON Schema keyword that wasn't met: `required`, `type`, `enum`, `pattern`, `additionalProperties` and so on. A value that a `false` schema never allows has `schema`. Problems with the request or response as a whole have `media_type`, `invalid_json` or `undeclared_status`.
+- **`error`** is for people, and may be reworded in any version. Don't match on it.
+
+For `anyOf` and `oneOf`, there can be an entry for each alternative that didn't fit, about the same value.
+
 > **Security note:** Do **not** render `e.unsafe_details`. It holds the raw errors of `json_schemer`, with the rejected values (such as passwords or private fields) and the entire schema, so take care when logging it too. `e.validation_errors` has neither, though the message for malformed JSON may quote a fragment of the body. For response validation errors, log the details on the server and return a generic error message to clients.
 
 More behaviors to keep in mind:

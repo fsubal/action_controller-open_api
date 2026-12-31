@@ -88,6 +88,7 @@ end
 ```
 
 - Edits to schema files take effect on the next request where code reloading is on (`config.enable_reloading`, or `config.cache_classes = false` before Rails 7.1), as in development by default. Elsewhere the gem caches each one for the life of the process, "no such file" too, so restart after a change.
+- To show errors at a form's fields, render `e.validation_errors` whole: each entry has `"pointer"` (`/pages/0/title`, `""` for the whole body), `"type"` (the JSON Schema keyword, such as `required`) and, for a parameter, `"parameter"` and `"in"`. Don't match on the text of `"error"`.
 - **Never render `e.unsafe_details`**: it holds the rejected values, passwords included, and the entire schema. `e.validation_errors` has neither (version 0.3.0 or later of the gem; before, each entry had them under `"details"`).
 - Without the `rescue_from`, an invalid request still gets a 400, but not the reasons. In request specs with `show_exceptions = :rescuable` it is that 400, not an exception.
 - **A `rescue_from` for `ResponseValidationError` must `render`.** The gem discards the action's response and sets the status to 500 before raising, so a handler that only logs sends an empty 500. In development and test, leaving the error unrescued shows it best.

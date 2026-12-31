@@ -9,6 +9,18 @@ RSpec.describe ActionController::OpenApi::ResponseValidator do
     double("response", status: status, body: body, media_type: media_type)
   end
 
+  describe "the entries of validation_errors" do
+    it "say where in the body the problem is, or what is wrong with the whole response" do
+      content = { "application/json" => { "schema" => { "properties" => { "id" => { "type" => "integer" } } } } }
+      schema = { "responses" => { "200" => { "content" => content } } }
+
+      { [200, '{"id": "x"}'] => ["/id", "type"], [200, "{"] => ["", "invalid_json"], [404, "{}"] => ["", "undeclared_status"] }.each do |(status, body), expected|
+        expect { described_class.new(schema).validate!(mock_response(status: status, body: body)) }
+          .to raise_error(ActionController::OpenApi::ResponseValidationError) { |e| expect(e.validation_errors.map { |error| error.values_at("pointer", "type") }).to eq [expected] }
+      end
+    end
+  end
+
   describe "#validate!" do
     it "passes when response matches exact status schema" do
       schema = {

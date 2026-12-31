@@ -28,7 +28,7 @@ module ActionController
           return if status == "304"
           return if response.media_type.nil? && page_requested?(requested_formats)
 
-          raise ResponseValidationError, [{ "error" => undeclared_status_message(responses, status) }]
+          raise ResponseValidationError, [{ "error" => undeclared_status_message(responses, status), "pointer" => "", "type" => "undeclared_status" }]
         end
 
         content = responses[key] && responses[key]["content"]
@@ -40,7 +40,7 @@ module ActionController
         body = begin
           JSON.parse(response.body)
         rescue JSON::ParserError => e
-          raise ResponseValidationError, [{ "error" => invalid_json_message(response.media_type, e) }]
+          raise ResponseValidationError, [{ "error" => invalid_json_message(response.media_type, e), "pointer" => "", "type" => "invalid_json" }]
         end
 
         errors = validate_with_json_schemer(body, json_schema)
@@ -95,13 +95,7 @@ module ActionController
       end
 
       def validate_with_json_schemer(data, schema)
-        schemer_schema = @defs.empty? ? schema : schema.merge("$defs" => @defs.merge(schema["$defs"] || {}))
-        # OpenAPI 3.1 schemas are JSON Schema 2020-12. Named here, so that an
-        # application's own `JSONSchemer.configure` doesn't change the dialect.
-        schemer = JSONSchemer.schema(schemer_schema, meta_schema: JSONSchemer.draft202012, regexp_resolver: "ecma")
-        schemer.validate(data).map do |error|
-          { "error" => error["error"] || error["type"], "details" => error }
-        end
+        SchemaValidator.new(schema, @defs).errors(data)
       end
     end
   end

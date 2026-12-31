@@ -515,6 +515,52 @@ RSpec.describe ActionController::OpenApi::RequestValidator do
     end
   end
 
+  describe "the entries of validation_errors" do
+    def entries(schema, **request)
+      media_type = request.delete(:media_type)
+      req = mock_request(**request)
+      allow(req).to receive(:media_type).and_return(media_type) if media_type
+      described_class.new(schema).validate!(req)
+      []
+    rescue ActionController::OpenApi::RequestValidationError => e
+      e.validation_errors.map { |error| error.except("error") }
+    end
+
+    it "say where in a parameter's value the problem is" do
+      schema = {
+        "parameters" => [
+          { "name" => "ids", "in" => "query", "schema" => { "type" => "array", "items" => { "type" => "integer" } } },
+          { "name" => "page", "in" => "query", "required" => true }
+        ]
+      }
+
+      expect(entries(schema, query: { "ids" => %w[1 x] })).to eq [
+        { "pointer" => "/1", "type" => "type", "parameter" => "ids", "in" => "query" },
+        { "pointer" => "", "type" => "required", "parameter" => "page", "in" => "query" }
+      ]
+    end
+
+    it "leave the values of parameters to unsafe_details" do
+      schema = { "parameters" => [{ "name" => "token", "in" => "query", "schema" => { "type" => "string", "maxLength" => 3 } }] }
+
+      expect { described_class.new(schema).validate!(mock_request(query: { "token" => "hunter2" })) }
+        .to raise_error(ActionController::OpenApi::RequestValidationError) { |e|
+          expect(JSON.generate(e.validation_errors) + e.message).not_to include("hunter2")
+          expect(e.unsafe_details.first["data"]).to eq "hunter2"
+        }
+    end
+
+    it "say where in the body it is, or what is wrong with the whole body" do
+      body = { "required" => true, "content" => { "application/json" => { "schema" => { "required" => ["name"] } } } }
+      schema = { "requestBody" => body }
+
+      expect(entries(schema, body: "{}")).to eq [{ "pointer" => "/name", "type" => "required" }]
+      expect(entries(schema, body: "")).to eq [{ "pointer" => "", "type" => "required" }]
+      expect(entries(schema, body: "{")).to eq [{ "pointer" => "", "type" => "invalid_json" }]
+      expect(entries(schema, body: "{}", media_type: "text/plain")).to eq [{ "pointer" => "", "type" => "media_type" }]
+    end
+  end
+
   describe "no validation needed" do
     it "passes when schema has no parameters or requestBody" do
       schema = { "responses" => {} }
