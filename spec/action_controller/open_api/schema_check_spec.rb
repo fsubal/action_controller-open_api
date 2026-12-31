@@ -303,11 +303,22 @@ RSpec.describe ActionController::OpenApi::SchemaCheck do
       expect(problems.last.message).to end_with "Run `DOCUMENT=public bin/rails action_controller_openapi:precompile`"
     end
 
-    it "leaves it until the schema files can be read" do
-      write_schema("items/index.schema.json", "{")
-      write("public/openapi/openapi.json", "{}")
+    ["{", "[]", '"text"', "null"].each do |content|
+      it "leaves it until the schema files can be read, and hold no #{content}" do
+        write_schema("items/index.schema.json", content)
+        write("public/openapi/openapi.json", "{}")
 
-      expect(problems.map(&:id)).to eq %w[invalid-file]
+        expect(problems.map(&:id)).to eq %w[invalid-file]
+      end
+    end
+
+    { "parameters" => { "id" => {} }, "$defs" => [], "requestBody" => "text", "responses" => [] }.each do |key, value|
+      it "leaves it until #{key} has the right type, which is reported" do
+        write_schema("items/index.schema.json", { "summary" => "All items", key => value })
+        write("public/openapi/openapi.json", "{}")
+
+        expect(summary).to eq [["items/index.schema.json", "invalid-file", "/#{key}"]]
+      end
     end
   end
 
