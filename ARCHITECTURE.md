@@ -60,6 +60,7 @@ All gem code lives under `lib/action_controller/open_api/`:
 | `media_type.rb` | Matches a request or response media type against an OpenAPI `content` object (exact match first, then narrowest wildcard range such as `text/*` before `*/*`; handles `+json` subtypes and form types). |
 | `definitions.rb` | Resolves local `#/$defs/<name>` references (including percent-encoded names and JSON Pointer escapes), identifies where references can appear (skipping literal data like `const`/`enum`/`default`/`example`), and bundles required `$defs` into standalone schemas. |
 | `request_body.rb` | Reads the values of a request body for both `RequestValidator` and `openapi_body_params`. JSON is parsed from the raw body, since Rails adds the copy of `wrap_parameters` to `request_parameters`, moves an array to `_json`, and doesn't parse most `+json` types. |
+| `subschemas.rb` | Walks the schemas of an operation, or below another schema, each with its JSON Pointer. It follows only the keywords that hold schemas, so extensions such as `x-ui` and data such as `default` are left alone. |
 | `applicable_schemas.rb` | Recursively collects schemas that apply to the same value by following `$ref`, `allOf`, `anyOf`, and `oneOf`. |
 | `parameter_coercion.rb` | Coerces string values from URLs, headers, and forms into the `integer`, `number`, `boolean`, or `array` types required by the schema (leaving invalid strings intact for validation to reject). |
 | `schema_validator.rb` | Validates one value via `json_schemer` for both validators, and turns its errors into the entries of `validation_errors` (`error`, `pointer`, `type`). |
@@ -73,11 +74,12 @@ All gem code lives under `lib/action_controller/open_api/`:
 | `document_builder.rb` | Assembles schema files, routes, `info`, and `security_schemes` into an OpenAPI `3.1.0` document. |
 | `static_page.rb` | Renders Redoc with the document embedded as one HTML file, for `precompile` and `export`. |
 | `schema_export.rb` | Writes the schema files, `config/openapi_routes.json`, `openapi.json`, `index.html`, and optionally a `package.json` to one directory for a frontend in another repository. |
+| `schema_check.rb` / `schema_check/report.rb` | Finds mistakes in the schema files, against the routes and in the generated files, and prints them as text or JSON, for `check`. |
 | `errors.rb` | Defines `Error`, `RequestValidationError`, `ResponseValidationError`, `MissingSchemaError`, and `InvalidSchemaFileError`. |
 | `test_helper.rb` / `test_helper/assertion.rb` | Implements `assert_response_conforms_to_openapi_schema` for Minitest and RSpec. |
 | `rspec.rb` | Defines the `conform_to_openapi_schema` RSpec matcher and includes `TestHelper` in `type: :request` specs. |
 | `document_page/` | Mountable Rails Engine (`ActionController::OpenApi::DocumentPage::Engine`) serving `openapi.json` and the Redoc UI page. |
-| `tasks/action_controller_openapi.rake` | Defines `precompile`, `export`, `routes`, `routes:check`, `operation`, `schema:response`, and `schema:request_body` rake tasks. |
+| `tasks/action_controller_openapi.rake` | Defines `check`, `precompile`, `export`, `routes`, `routes:check`, `operation`, `schema:response`, and `schema:request_body` rake tasks. |
 
 ## Key Design Decisions
 
@@ -141,6 +143,14 @@ This does not rely on validation, which an action may not use. Values are not ch
 - `SchemaExport` (run via `bin/rails action_controller_openapi:export`) copies every schema file inside `Rails.root`, partials included, byte for byte and at its path from the root, which is the key that the content mapper looks up in `config/openapi_routes.json`. It generates the routes and the document rather than copying them. It builds everything before it writes, and raises for a directory that isn't empty instead of deleting what is in it.
 - Where `config.document` defines documents, the engine takes the name from the `defaults` of its mount (`request.path_parameters`, never the query) and the two tasks from `DOCUMENT`. `Configuration#find_document` raises `DocumentError` without a known name, rather than falling back to every schema file. `SchemaFinder#find_all(controllers:)` does the limiting, before components are gathered, and `SchemaExport` then copies only the partials that `PartialSchemas.paths` finds.
 - `RouteExporter` (run via `bin/rails action_controller_openapi:routes`) writes `{ "version": 1, "routes": { <relative schema path>: [{ "path": ..., "method": ... }] } }`, sorted by schema path, to `config/openapi_routes.json` for the TypeScript content mapper. Each list has every route of the action in the order of `routes.rb`, with one entry per HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and no `PUT` where `PATCH` has the same path; the mapper takes the one whose `{names}` are the schema's path parameters, and the client refuses an operation that several fit until it is given a path and method. It skips engine views outside `Rails.root`, unrouted actions, and routes with optional or glob segments or without a supported method. `version` changes only when an older mapper would misread the file: mappers ignore unknown keys and refuse other versions. `routes:check` compares the file's content with the application's routes and fails, without writing, where they differ.
+
+### Checking Schema Files
+
+`SchemaCheck` (run via `bin/rails action_controller_openapi:check`) reads every file once, instead of stopping at the first error, and reports a partial's mistakes at the partial, not at each file that refers to it. An error is certainly a mistake; what may be intended is a warning, which doesn't fail the task.
+
+- The JSON Schema meta-schema allows unknown keywords, so a list of the known ones finds `requird` and `nullable`.
+- `missing-schema` looks only at controllers that have a schema file or are in a `config.document`. Of all routes, most in an application that also serves pages have no use for one.
+- The `id` of a problem is part of the public interface. The message isn't.
 
 ## Repository Layout
 

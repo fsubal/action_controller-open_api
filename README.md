@@ -616,6 +616,43 @@ RSpec.describe "Items API", type: :request do
 end
 ```
 
+### Checking schema files
+
+Validation passes over some mistakes without a word: a misspelt `requird` is ignored, and a file with the wrong name is never read. This task looks for them:
+
+```bash
+bin/rails action_controller_openapi:check
+```
+
+```text
+app/views/designs/titles/update.schema.yaml
+  error    path-parameter       /parameters/0
+           "id" is not in the path /designs/{design_id}/title. Did you mean "design_id"?
+
+28 schema files checked: 1 error, 0 warnings
+```
+
+It changes nothing, and fails if there are errors, so you can run it in CI. Warnings alone don't fail it.
+
+| Error | Meaning |
+| --- | --- |
+| `invalid-file` | The file can't be read, such as for its syntax, a missing partial or a `pattern` that isn't a JavaScript one |
+| `file-name-mismatch` | A file with a leading underscore holds an operation, or one without it holds a schema |
+| `invalid-schema` | JSON Schema doesn't allow the value of a keyword, such as `type: strng` |
+| `unknown-keyword` | JSON Schema has no such keyword, such as `nullable`, or an operation no such field. Those that start with `x-` are fine |
+| `unresolved-ref` | A `$ref` leads nowhere |
+| `path-parameter` | The `path` parameters are those of none of the action's routes |
+| `stale-document` | A document that `precompile` wrote to `public/openapi/` is out of date |
+| `stale-routes` | `config/openapi_routes.json` is out of date |
+
+| Warning | Meaning |
+| --- | --- |
+| `no-route` | No route leads to the action, as when you write the schema first |
+| `missing-schema` | An action has a route but no schema file, though others of its controller do, or a document has its controller. `new` and `edit` are left out |
+| `required-not-listed` | A name in `required` isn't in `properties` |
+
+`FORMAT=json` prints a list of objects with `file`, `severity`, `id`, `pointer` (a JSON Pointer into the file) and `message`. The ids are stable; the messages may change.
+
 ## TypeScript Integration
 
 The optional npm package [`action-controller-open-api`](https://github.com/fsubal/action_controller-open_api/tree/main/packages/content-mapper) (`npm install action-controller-open-api`) uses TypeScript 7.1's content mapper feature so your frontend can import `.schema.yaml`, `.schema.yml`, and `.schema.jsonc` files directly as typed modules—with no code generation step—and call endpoints through a lightweight typed `fetch` client.

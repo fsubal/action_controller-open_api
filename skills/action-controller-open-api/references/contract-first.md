@@ -20,7 +20,7 @@ It holds, for each action:
 - The route, and `config/openapi_routes.json` written again. The task needs no controller.
 - An empty controller, `class UsersController < ApplicationController; end`. Without one, a request is a 500 (`uninitialized constant`); with one, a 404.
 
-Nothing runs these schemas yet, and **`routes:check` doesn't read what is in them**: a misspelt `reponses:` passes. Lint the generated document in CI:
+Nothing runs these schemas yet, and **`routes:check` doesn't read what is in them**: a misspelt `reponses:` passes. `check` (a version of the gem after 0.4.0) finds that, but not examples that don't fit their schema. Run it, and lint the generated document in CI:
 
 ```yaml
 # redocly.yaml
@@ -31,6 +31,7 @@ rules:
 
 ```sh
 bin/rails action_controller_openapi:routes:check
+bin/rails action_controller_openapi:check
 bin/rails action_controller_openapi:export   # fails on broken YAML or a missing partial
 npx @redocly/cli lint tmp/openapi/openapi.json
 ```

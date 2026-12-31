@@ -127,6 +127,18 @@ namespace :action_controller_openapi do
     end
   end
 
+  desc "Look for mistakes in the schema files, against the routes and in the generated files, and fail if there are errors. " \
+       "FORMAT=json prints them for other programs"
+  task check: :environment do
+    formats = ActionController::OpenApi::SchemaCheck::Report::FORMATS
+    format = ENV["FORMAT"].presence || formats.first
+    abort "FORMAT is #{formats.join(" or ")}, not #{format}" unless formats.include?(format)
+
+    check = ActionController::OpenApi::SchemaCheck.new(root: Rails.root, view_paths: ActionController::Base.view_paths.map(&:to_path))
+    $stdout.print ActionController::OpenApi::SchemaCheck::Report.new(check).to_s(format)
+    exit 1 if check.failed?
+  end
+
   desc "Write the schema files, their routes and the document to a directory (default: tmp/openapi) for a frontend in " \
        "another repository. NPM_PACKAGE_NAME and NPM_PACKAGE_VERSION make it an npm package, and DOCUMENT names one of several documents"
   task :export, [:directory] => :environment do |_t, args|

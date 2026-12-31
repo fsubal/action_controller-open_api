@@ -24,6 +24,11 @@ module ActionController
         routes.map { |route| { path: convert_to_openapi_path(route.path.spec.to_s), method: extract_verb(route) } }
       end
 
+      # The controller path and action of every route that leads to one.
+      def actions
+        @routes.map { |route| route.requirements.values_at(:controller, :action) }.select(&:all?).uniq
+      end
+
       # Whether the document page's engine is mounted at `path`.
       def document_page_at?(path)
         @routes.any? do |route|
