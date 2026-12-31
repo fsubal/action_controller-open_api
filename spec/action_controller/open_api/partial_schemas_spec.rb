@@ -311,5 +311,14 @@ RSpec.describe ActionController::OpenApi::PartialSchemas do
 
       expect(described_class.paths(write("users/show.schema.json", { "responses" => {} }), "users")).to eq [file, error]
     end
+
+    it "is among them with the partials of responses that the operation has itself, as TypeScript reads the whole file" do
+      file = write("_responses.schema.yaml", common("$ref" => "./_error.schema.yaml"))
+      error = write("_error.schema.yaml", { "$ref" => "./_detail.schema.yaml" })
+      detail = write("_detail.schema.yaml", {})
+
+      expect(described_class.paths(write("users/show.schema.json", { "responses" => { "401" => {} } }), "users")).to eq [file, error, detail]
+      expect(described_class.paths(write("users/index.schema.json", { "summary" => "Begun" }), "users")).to be_empty
+    end
   end
 end

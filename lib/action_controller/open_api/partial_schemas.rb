@@ -20,9 +20,13 @@ module ActionController
         new(path, controller_path).load
       end
 
-      # The paths of the partials that the file refers to, also through each other.
+      # The paths of the common responses and the partials that the file needs, also through each other.
       def self.paths(path, controller_path)
-        new(path, controller_path).tap(&:load).paths
+        paths = new(path, controller_path).tap(&:load).paths
+        return paths unless paths.any? { |file| CommonResponses.file?(file) }
+
+        # The content mapper reads the whole file, with the responses that the operation has itself.
+        (paths + new(path, controller_path).tap { |common| common.with_common({ "responses" => {} }) }.paths).uniq
       end
 
       # Raises what an operation that refers to the partial would, for one that none refers to.

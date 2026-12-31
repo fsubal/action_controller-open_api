@@ -464,7 +464,7 @@ DOCUMENT=public bin/rails 'action_controller_openapi:export[dist/public]'
 
 Such an export has only the document's schema files, their routes and the partials they refer to. Both tasks warn about schema files that are in no document. `action_controller_openapi:routes` still writes all routes, and validation is the same for every action.
 
-> **Warning:** A partial that a public schema refers to is published as a whole, descriptions included, even if private schemas share it. If you ran `precompile` before defining documents, also delete `public/openapi/`: its `openapi.json` still has everything.
+> **Warning:** A partial that a public schema refers to is published as a whole, descriptions included, even if private schemas share it. So is a `_responses` file that applies to one, in an export, with the partials it refers to. If you ran `precompile` before defining documents, also delete `public/openapi/`: its `openapi.json` still has everything.
 
 ### Mountable engine (development)
 
