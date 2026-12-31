@@ -16,6 +16,8 @@ A Rails gem that lets you place OpenAPI 3.1 operation schema files next to your 
 bundle add action_controller-open_api
 ```
 
+To update from an older version, see [UPGRADING.md](https://github.com/fsubal/action_controller-open_api/blob/main/UPGRADING.md).
+
 ## Usage
 
 ### 1. Define schema files in `app/views`

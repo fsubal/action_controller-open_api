@@ -32,6 +32,8 @@ npm install action-controller-open-api
 npm install -D typescript@^7.1.2
 ```
 
+To update an app from an older version, follow [UPGRADING.md](https://github.com/fsubal/action_controller-open_api/blob/main/UPGRADING.md) in order.
+
 The two have versions of their own. If the npm package can't read the gem's `config/openapi_routes.json`, its error says which to update.
 
 The gem needs Ruby 3.1 and Rails 7.0 or later. With Rails before 8.1, `render json:` fails under json 3 (`unknown keyword: quirks_mode`), with this gem or without: add `gem "json", "< 3"`.
