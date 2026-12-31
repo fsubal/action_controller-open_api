@@ -12,10 +12,11 @@ Gem::Specification.new do |spec|
 
   spec.metadata["source_code_uri"] = spec.homepage
   spec.metadata["changelog_uri"] = "#{spec.homepage}/blob/main/CHANGELOG.md"
+  spec.metadata["documentation_uri"] = "https://www.rubydoc.info/gems/#{spec.name}"
   spec.metadata["rubygems_mfa_required"] = "true"
 
   spec.files = Dir.chdir(File.expand_path(__dir__)) do
-    Dir["{lib}/**/*", "CHANGELOG.md", "MIT-LICENSE", "README.md"]
+    Dir["{lib}/**/*", "CHANGELOG.md", "MIT-LICENSE", "README.md", ".yardopts"]
   end
 
   spec.require_paths = ["lib"]

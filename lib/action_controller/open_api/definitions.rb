@@ -1,6 +1,8 @@
 module ActionController
   module OpenApi
     # Finds what a schema refers to in `$defs`, the only place a `$ref` may lead.
+    #
+    # @api private
     module Definitions
       REF = %r{\A#/(?:\$|%24)defs/([^/]+)}
 

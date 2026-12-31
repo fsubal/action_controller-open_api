@@ -1,5 +1,8 @@
 module ActionController
   module OpenApi
+    # Looks up the path and the HTTP method of an action in the Rails routes.
+    #
+    # @api private
     class RouteInspector
       def initialize
         @routes = Rails.application.routes.routes

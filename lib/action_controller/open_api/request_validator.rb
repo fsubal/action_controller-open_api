@@ -1,5 +1,8 @@
 module ActionController
   module OpenApi
+    # Validates a request's parameters and body against an operation.
+    #
+    # @api private
     class RequestValidator
       attr_reader :schema
 

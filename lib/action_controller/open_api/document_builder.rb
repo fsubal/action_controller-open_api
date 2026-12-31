@@ -1,5 +1,8 @@
 module ActionController
   module OpenApi
+    # Assembles the OpenAPI 3.1 document from the schema files and the routes.
+    #
+    # @api private
     class DocumentBuilder
       OPENAPI_VERSION = "3.1.0"
       METHODS = %w[get put post delete options head patch trace].freeze

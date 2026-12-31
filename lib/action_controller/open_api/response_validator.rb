@@ -1,5 +1,8 @@
 module ActionController
   module OpenApi
+    # Validates a response's status, media type and body against an operation.
+    #
+    # @api private
     class ResponseValidator
       attr_reader :schema
 

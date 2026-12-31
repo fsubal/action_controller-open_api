@@ -3,6 +3,9 @@ require "action_controller/open_api"
 module ActionController
   module OpenApi
     module TestHelper
+      # What the Minitest assertion and the RSpec matcher have in common.
+      #
+      # @api private
       class Assertion
         attr_reader :request, :response
 

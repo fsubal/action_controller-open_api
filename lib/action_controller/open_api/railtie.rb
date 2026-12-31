@@ -3,6 +3,9 @@ require "action_controller/open_api/document_page/engine"
 
 module ActionController
   module OpenApi
+    # Adds the controller methods, the rake tasks and the `400` for an invalid request to Rails.
+    #
+    # @api private
     class Railtie < Rails::Railtie
       railtie_name :action_controller_open_api
 

@@ -5,6 +5,8 @@ module ActionController
     # as a list for `permit` can't express arrays of arrays, arrays of free-form
     # objects or schemas that refer to themselves.
     # Used by ControllerMethods#openapi_body_params and #openapi_query_params.
+    #
+    # @api private
     class ActionParameter
       # What Rails calls the parts of a date in a form, such as `written_on(1i)`.
       MULTIPARAMETER = /\A(.+)\(\d+[if]?\)\z/m
