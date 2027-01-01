@@ -364,6 +364,46 @@ More behaviors to keep in mind:
 - **Discarded responses:** When response validation fails, the gem clears the response the action already rendered (body, `Content-Type`, and `Location`) and sets the status to `500` before raising `ResponseValidationError`. This lets a `rescue_from` handler call `render` without hitting a double-render error. However, a handler that only logs and renders nothing will send an **empty 500 response** rather than the original body. Already-committed/streaming responses (`ActionController::Live`) are left untouched. In development and test, leaving `ResponseValidationError` unrescued usually gives the clearest feedback.
 - **Exceptions in actions:** Responses rendered inside a controller's own `rescue_from` handler (such as a `404` for `ActiveRecord::RecordNotFound`) bypass the response validator. Cover those responses with request tests.
 
+#### Translate the messages
+
+To show messages in your own words or language, choose the message by `type`, and use `pointer` (and `parameter`) to tell which field it is about. Do so wherever your translations are. If the frontend has them, render `e.validation_errors` whole and translate there. If Rails has them, translate in `rescue_from`:
+
+```ruby
+class ApplicationController < ActionController::Base
+  rescue_from ActionController::OpenApi::RequestValidationError do |e|
+    errors = e.validation_errors.map { |error| error.merge("error" => translate_validation_error(error)) }
+    render json: { errors: errors.uniq }, status: :bad_request
+  end
+
+  private
+
+  def translate_validation_error(error)
+    # "/pages/0/title" is "pages/title", whichever page it is
+    names = error["pointer"].split("/").drop(1).grep_v(/\A\d+\z/)
+    field = [error["parameter"], *names].compact.join("/").presence || "request"
+    label = I18n.t(field, scope: [:openapi_errors, :fields], default: field)
+
+    I18n.t(error["type"], scope: [:openapi_errors, :types], field: label, default: :invalid)
+  end
+end
+```
+
+```yaml
+# config/locales/openapi_errors.ja.yml
+ja:
+  openapi_errors:
+    fields:
+      request: リクエスト
+      page: ページ番号
+      pages/title: タイトル
+    types:
+      required: "%{field}を入力してください"
+      type: "%{field}の形式が正しくありません"
+      invalid: "%{field}が正しくありません" # any other type
+```
+
+The entries don't have the limits of the schema, such as the 3 of `minLength: 3`, so write messages that do without them.
+
 ### 5. Configure
 
 Configure document-level settings that do not belong to a single action in an initializer:
